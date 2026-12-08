@@ -34,6 +34,7 @@ export function SiteHeader() {
     status === "authenticated" && user?.role === "customer";
   const isVendor = status === "authenticated" && user?.role === "vendor";
   const isAdmin = status === "authenticated" && user?.role === "admin";
+  const showCartShortcut = !isVendor && !isAdmin;
   const navigation = isCustomer
     ? customerNavigation
     : isVendor
@@ -54,6 +55,7 @@ export function SiteHeader() {
       : isAdmin
         ? [...publicNavigation, { href: "/admin", label: "Admin" }]
         : [...publicNavigation, { href: "/cart", label: "Shopping cart" }];
+  const mobileNavigation = navigation.filter((item) => item.href !== "/cart");
 
   function handleSignOut() {
     clearRecentOrder();
@@ -149,25 +151,39 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="relative z-20 border-b border-border bg-background/90 backdrop-blur-md">
-      <Container className="flex min-h-[76px] items-center justify-between gap-6">
+    <header className="sticky top-0 z-30 border-b border-border bg-surface/95 shadow-[0_8px_24px_-24px_rgba(23,36,31,0.5)] backdrop-blur-xl">
+      <div className="hidden border-b border-border/70 bg-soft/70 sm:block">
+        <Container className="flex min-h-9 items-center justify-between gap-4 text-xs font-medium text-muted">
+          <p>Explore products from independent sellers on NexCart.</p>
+          <Link
+            href="/about"
+            className="rounded-sm transition hover:text-brand"
+          >
+            The NexCart story
+          </Link>
+        </Container>
+      </div>
+      <Container className="flex min-h-[72px] items-center justify-between gap-4">
         <Link
           href="/#top"
           aria-label="NexCart home"
-          className="inline-flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+          className="inline-flex shrink-0 items-center gap-2.5 rounded-lg"
         >
           <span
             aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-sm font-bold text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand text-sm font-bold text-white shadow-sm shadow-brand/20"
           >
             N
           </span>
-          <span className="text-xl font-semibold tracking-tight text-foreground">
+          <span className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             NexCart<span className="text-brand">.</span>
           </span>
         </Link>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-8 md:flex">
+        <nav
+          aria-label="Main navigation"
+          className="hidden items-center gap-6 lg:flex xl:gap-8"
+        >
           {navigation.map((item) => (
             <Link
               key={item.href}
@@ -177,7 +193,7 @@ export function SiteHeader() {
                   ? `Shopping cart, ${visibleCartCount} items`
                   : item.label
               }
-              className="text-sm font-medium text-muted transition hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+              className="rounded-sm text-sm font-medium text-muted transition hover:text-brand"
             >
               {item.label}
               {item.href === "/cart" && visibleCartCount !== null ? (
@@ -190,10 +206,33 @@ export function SiteHeader() {
               ) : null}
             </Link>
           ))}
-          {renderAuthLinks()}
+          <div className="flex items-center gap-4 border-l border-border pl-5">
+            {renderAuthLinks()}
+          </div>
         </nav>
 
-        <div className="md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
+          {showCartShortcut ? (
+            <Link
+              href="/cart"
+              aria-label={
+                visibleCartCount !== null
+                  ? `Shopping cart, ${visibleCartCount} items`
+                  : "Shopping cart"
+              }
+              className="relative inline-flex h-10 items-center justify-center rounded-xl px-3 text-sm font-semibold text-foreground transition hover:bg-soft"
+            >
+              Cart
+              {visibleCartCount !== null ? (
+                <span
+                  aria-hidden="true"
+                  className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-white"
+                >
+                  {visibleCartCount}
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
           <Button
             aria-controls="mobile-navigation"
             aria-expanded={menuOpen}
@@ -227,10 +266,10 @@ export function SiteHeader() {
         <nav
           id="mobile-navigation"
           aria-label="Mobile navigation"
-          className="border-t border-border bg-background px-5 py-3 md:hidden"
+          className="border-t border-border bg-surface px-5 py-3 shadow-lg lg:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col">
-            {navigation.map((item) => (
+            {mobileNavigation.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -240,7 +279,7 @@ export function SiteHeader() {
                     ? `Shopping cart, ${visibleCartCount} items`
                     : item.label
                 }
-                className="rounded-lg px-3 py-3 text-sm font-medium text-foreground hover:bg-soft focus-visible:outline-2 focus-visible:outline-brand"
+                className="rounded-lg px-3 py-3 text-sm font-medium text-foreground hover:bg-soft"
               >
                 {item.label}
                 {item.href === "/cart" && visibleCartCount !== null ? (

@@ -2,6 +2,8 @@
 
 This document describes the FastAPI implementation currently registered by `backend/app/main.py` and its route modules. It is not a specification of planned features. Paths below are relative to the backend origin; the application does not configure an API prefix or a frontend-facing base URL.
 
+> The verified, route-complete inventory includes product-image operations, image-cleanup administration and refund endpoints, which were added after portions of this reference were written. Use [docs/frontend-api-contract-matrix.md](docs/frontend-api-contract-matrix.md) as the current complete endpoint inventory and frontend integration-status source.
+
 ## Conventions and authentication
 
 - Send JSON request bodies with `Content-Type: application/json`.
@@ -25,6 +27,8 @@ This document describes the FastAPI implementation currently registered by `back
 | Products | GET | `/products` | Public |
 | Products | GET | `/products/my` | Admin or approved vendor |
 | Products | GET | `/products/{product_id}` | Public |
+| Products | POST | `/products/{product_id}/image` | Owning approved vendor |
+| Products | DELETE | `/products/{product_id}/image` | Owning approved vendor |
 | Products | PUT | `/products/{product_id}` | Admin or owning approved vendor |
 | Products | DELETE | `/products/{product_id}` | Admin or owning approved vendor |
 | Vendor profile | POST | `/vendors/profile` | Any vendor |
@@ -47,6 +51,14 @@ This document describes the FastAPI implementation currently registered by `back
 | Admin | GET | `/admin/vendors/{vendor_id}` | Admin |
 | Admin | PATCH | `/admin/vendors/{vendor_id}/approve` | Admin |
 | Admin | PATCH | `/admin/vendors/{vendor_id}/reject` | Admin |
+| Refunds | GET | `/payments/refunds/my` | Customer |
+| Refunds | POST | `/payments/admin/refunds/{order_id}` | Admin |
+| Refunds | GET | `/payments/admin/refunds/{refund_id}` | Admin |
+| Refunds | POST | `/payments/admin/refunds/{refund_id}/refresh` | Admin |
+| Product image cleanup | GET | `/products/image-cleanups` | Admin |
+| Product image cleanup | GET | `/products/image-cleanups/{cleanup_job_id}` | Admin |
+| Product image cleanup | POST | `/products/image-cleanups/retry` | Admin |
+| Product image cleanup | POST | `/products/image-cleanups/{cleanup_job_id}/requeue` | Admin |
 
 FastAPI's generated documentation routes may also be available at `/docs`, `/redoc`, and `/openapi.json` (unless disabled by deployment configuration). They are not business API endpoints.
 
@@ -132,7 +144,7 @@ Product request fields:
 
 - Create: required `name` (string), `price` (number greater than 0), `category` (string); optional `description` (string or null), `stock` (integer, default `0`, minimum `0`).
 - Update: all fields optional; supplied `price` must be greater than 0, and supplied `stock` must be at least `0`. It uses `PUT` with partial fields accepted.
-- Response: `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `vendor_id`.
+- Response: `id`, `name`, `description`, `price`, `stock`, `category`, nullable `vendor_id`, and nullable `image_url`.
 
 ### `POST /products/`
 
@@ -495,7 +507,7 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 - **CORS:** The backend allows these local frontend origins: `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:3001`, and `http://127.0.0.1:3001`. Configure the deployed frontend origin explicitly in `backend/app/main.py` for cross-origin browser requests from other origins. Credentials are not enabled for CORS.
 - **Base URL:** The frontend reads `NEXT_PUBLIC_API_BASE_URL` from `frontend/.env.local` through the centralized API client in `frontend/src/lib/api/client.ts`. Local development currently uses `http://127.0.0.1:8000`; configure an environment-specific API URL for each deployment environment.
-- **Current frontend:** Customer authentication, catalog, cart, customer order history/details/cancellation, and Razorpay Checkout integration are implemented.
+- **Current frontend:** Customer authentication, catalog, cart, checkout, customer order history/details/cancellation, Razorpay Checkout, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route-complete matrix and feature-status document linked above.
 - **Token handling:** Send `Authorization: Bearer <access_token>` on protected calls. No refresh-token endpoint or logout/revocation endpoint is implemented. Handle `401` by clearing/renewing client state via sign-in; there is no refresh flow.
 - **Errors:** Parse FastAPI JSON `detail`; validation errors use the framework's `422` detail-array format. Role/access failures use `403`.
 - **Catalog:** The public product catalog is available through `GET /products`; individual product lookup is available through `GET /products/{product_id}`.

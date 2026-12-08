@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { useOrderSession } from "@/components/orders/order-session-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -358,8 +356,6 @@ export function CheckoutForm() {
   }
 
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1 py-12 sm:py-16">
         <Container>
           <div className="mb-9 max-w-2xl">
@@ -376,7 +372,5 @@ export function CheckoutForm() {
           {content}
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }

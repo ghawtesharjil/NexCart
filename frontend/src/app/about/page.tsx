@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
@@ -31,8 +29,6 @@ const values = [
 
 export default function AboutPage() {
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1">
         <section className="bg-soft py-16 sm:py-24">
           <Container className="max-w-5xl">
@@ -146,7 +142,5 @@ export default function AboutPage() {
           </Container>
         </section>
       </main>
-      <SiteFooter />
-    </>
   );
 }

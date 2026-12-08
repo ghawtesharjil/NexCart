@@ -1,6 +1,4 @@
 import type { ReactNode } from "react";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
@@ -18,8 +16,6 @@ export function AuthPageShell({
   title,
 }: AuthPageShellProps) {
   return (
-    <>
-      <SiteHeader />
       <main className="flex flex-1 items-center py-12 sm:py-16">
         <Container>
           <Card className="mx-auto max-w-xl p-6 sm:p-10">
@@ -34,7 +30,5 @@ export function AuthPageShell({
           </Card>
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }

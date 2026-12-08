@@ -1,12 +1,8 @@
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Container } from "@/components/ui/container";
 import { ProductCatalog } from "@/components/products/product-catalog";
 
 export default function ProductsPage() {
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1 py-12 sm:py-16">
         <Container>
           <div className="mb-9 max-w-2xl">
@@ -23,7 +19,5 @@ export default function ProductsPage() {
           <ProductCatalog />
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }

@@ -11,8 +11,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { CancelOrderButton } from "@/components/orders/cancel-order-button";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { OrderSummary } from "@/components/orders/order-summary";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -313,8 +311,6 @@ export default function OrdersPage() {
     Boolean(accessToken);
 
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1 py-12 sm:py-16">
         <Container className="max-w-4xl">
           <div className="mb-9 max-w-2xl">
@@ -393,7 +389,5 @@ export default function OrdersPage() {
           )}
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }

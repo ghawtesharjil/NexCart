@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
@@ -392,8 +390,6 @@ export default function CartPage() {
   })();
 
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1 py-12 sm:py-16">
         <Container>
           <div className="mb-9 max-w-2xl">
@@ -430,7 +426,5 @@ export default function CartPage() {
           {pageContent}
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }

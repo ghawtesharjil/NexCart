@@ -117,16 +117,10 @@ three per job. Exhausted jobs remain recorded for operator review.
 
 ## 8. Project Status
 
-**Current Status:** Initial Project Setup
+The repository includes an operational FastAPI backend and a Next.js storefront foundation with customer authentication, catalog, cart, checkout/payments, customer orders, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows. Several marketplace capabilities remain incomplete; the current audited status and next implementation phases are documented in:
 
-**Upcoming Tasks:**
-- [ ] Create project folder and documentation.
-- [ ] Initialize Git repository.
-- [ ] Create GitHub repository.
-- [ ] Prepare detailed BRD.
-- [ ] Prepare FRD.
-- [ ] Design database architecture.
-- [ ] Start backend development.
-- [ ] Start frontend development.
+- [Frontend feature status](docs/frontend-feature-status.md)
+- [Frontend API contract matrix](docs/frontend-api-contract-matrix.md)
+- [Frontend implementation roadmap](docs/frontend-implementation-roadmap.md)
 
 

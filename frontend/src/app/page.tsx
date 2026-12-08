@@ -1,7 +1,5 @@
 import { Container } from "@/components/ui/container";
 import { Card } from "@/components/ui/card";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import Link from "next/link";
 import { ProductCatalog } from "@/components/products/product-catalog";
 
@@ -18,8 +16,6 @@ function NexCartMark({ className = "" }: { className?: string }) {
 
 export default function Home() {
   return (
-    <>
-      <SiteHeader />
       <main id="top" className="flex-1">
         <section className="relative isolate overflow-hidden pb-20 pt-16 sm:pb-28 sm:pt-24 lg:pb-32 lg:pt-28">
           <div
@@ -172,7 +168,5 @@ export default function Home() {
           </Container>
         </section>
       </main>
-      <SiteFooter />
-    </>
   );
 }

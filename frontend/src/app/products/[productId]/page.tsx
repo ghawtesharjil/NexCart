@@ -1,7 +1,5 @@
 import { Suspense } from "react";
 import { ProductDetails } from "@/components/products/product-details";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Container } from "@/components/ui/container";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 
@@ -13,8 +11,6 @@ export default function ProductDetailsPage({
   params,
 }: ProductDetailsPageProps) {
   return (
-    <>
-      <SiteHeader />
       <main className="flex-1 py-12 sm:py-16">
         <Container className="max-w-6xl">
           <Suspense
@@ -28,8 +24,6 @@ export default function ProductDetailsPage({
           </Suspense>
         </Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }
 

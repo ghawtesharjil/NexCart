@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useOrderSession } from "@/components/orders/order-session-provider";
 import { Button } from "@/components/ui/button";
@@ -123,12 +121,8 @@ export default function AccountPage() {
   }
 
   return (
-    <>
-      <SiteHeader />
       <main className="flex flex-1 items-center py-12 sm:py-16">
         <Container className="max-w-3xl">{content}</Container>
       </main>
-      <SiteFooter />
-    </>
   );
 }
