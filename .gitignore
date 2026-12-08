@@ -26,3 +26,9 @@ out/
 Thumbs.db
 
 create_admin.py
+
+/database/backups/
+/database/verification/
+/database/schema-audit/*.csv
+# Ignore raw PostgreSQL audit exports
+/database/schema-audit/results/**/*.csv
