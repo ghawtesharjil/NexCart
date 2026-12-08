@@ -27,8 +27,10 @@ Thumbs.db
 
 create_admin.py
 
+# Local database backups and verification files
 /database/backups/
 /database/verification/
+
+# Local PostgreSQL schema audit exports
 /database/schema-audit/*.csv
-# Ignore raw PostgreSQL audit exports
 /database/schema-audit/results/**/*.csv
