@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import {
   getProductApiErrorMessage,
-  getProducts,
+  getProductsByIds,
 } from "@/lib/api/products";
 import type { ProductResponse } from "@/types/product";
 
@@ -38,7 +38,7 @@ export function WishlistPageContent() {
     }
 
     const controller = new AbortController();
-    void getProducts(controller.signal)
+    void getProductsByIds(wishlistIds, controller.signal)
       .then((products) => {
         setCatalog({ status: "loaded", products });
       })
@@ -52,7 +52,7 @@ export function WishlistPageContent() {
       });
 
     return () => controller.abort();
-  }, [hasSavedItems, preferencesStatus, reloadVersion]);
+  }, [hasSavedItems, preferencesStatus, reloadVersion, wishlistIds]);
 
   const productById = useMemo(
     () =>

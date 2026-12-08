@@ -12,7 +12,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import { getCartApiErrorMessage } from "@/lib/api/cart";
-import { getProductApiErrorMessage, getProducts } from "@/lib/api/products";
+import {
+  getProductApiErrorMessage,
+  getProductsByIds,
+} from "@/lib/api/products";
 import { formatCartAmount } from "@/lib/format-cart-amount";
 import type { CartItemResponse } from "@/types/cart";
 import type { ProductResponse } from "@/types/product";
@@ -42,11 +45,12 @@ export default function CartPage() {
     useState<ProductMetadataState>({ status: "loading" });
   const hasCartItems = cartStatus === "loaded" && (cart?.items.length ?? 0) > 0;
   const productIds = useMemo(
-    () =>
-      cart?.items
+    () => {
+      const ids = cart?.items
         .map((item) => item.product_id)
-        .sort((left, right) => left - right)
-        .join(",") ?? "",
+        .filter((id) => Number.isSafeInteger(id) && id > 0) ?? [];
+      return [...new Set(ids)].sort((left, right) => left - right);
+    },
     [cart?.items],
   );
 
@@ -72,7 +76,7 @@ export default function CartPage() {
     const controller = new AbortController();
     let active = true;
 
-    void getProducts(controller.signal)
+    void getProductsByIds(productIds, controller.signal)
       .then((products) => {
         if (active) {
           setProductMetadata({

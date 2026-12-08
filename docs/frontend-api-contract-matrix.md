@@ -11,7 +11,9 @@
 | `POST` | `/auth/register` | Public | Implemented. Creates customer/vendor only; vendor begins pending. |
 | `POST` | `/auth/login` | Public | Implemented. Returns access token; profile is fetched separately. |
 | `GET` | `/auth/me` | Active authenticated user | Implemented; verifies session and returns user/role/status. |
-| `GET` | `/products` | Public | Implemented. Returns full available product list; no query, filter, sort or pagination contract. |
+| `GET` | `/products` | Public | Existing full-list response remains backward compatible. Discovery and ID lookups use the paginated catalog endpoint. |
+| `GET` | `/products/catalog` | Public | Phase 3. Optional `q` (max 150 chars), `category` (max 100), `min_price`, `max_price`, `in_stock`, `sort`, `page` (1-based), `page_size` (1–100), and repeated `product_id` (1–500 IDs). Returns `{items,total,page,page_size,total_pages}`. Supports `catalog`, `relevance`, `price_asc`, `price_desc`, and `name_asc`; filters are applied before sorting and pagination. |
+| `GET` | `/products/categories` | Public | Phase 3. Returns `{name,count}` summaries derived from publicly eligible product listings; not a managed category taxonomy. |
 | `GET` | `/products/{product_id}` | Public | Implemented. Returns product including nullable `image_url`. |
 | `POST` | `/products/` | Admin or approved vendor | Implemented for vendor product creation. JSON fields: name, description, price, stock, category. Admin-created products are unassigned. |
 | `GET` | `/products/my` | Admin or approved vendor | Implemented for vendor management and admin catalog display. |
@@ -66,8 +68,8 @@
 
 ## Existing contract limits and missing APIs
 
-- No API is present for reviews/ratings, wishlist or multiple lists, product comparison, saved addresses, coupons/offers, categories/brands/campaigns, recommendations, recently viewed persistence, shipment tracking, notifications, customer return requests, or price alerts.
-- No catalog query contract currently supports search, facets/filters, sorting or pagination.
+- No API is present for reviews/ratings, wishlist or multiple lists, product comparison, saved addresses, coupons/offers, managed categories/brands/campaigns, recommendations, recently viewed persistence, shipment tracking, notifications, customer return requests, or price alerts.
+- Catalog filtering currently supports free-text search, exact category, price range, stock availability, sorting, pagination, and batches of product IDs. Faceted counts, structured taxonomy, and merchandising/ranking signals remain unavailable.
 - Vendor orders cannot be advanced by the vendor; only admin status update exists. There are no vendor analytics or return-management routes.
 - Admin routes do not provide customer listing/deactivation, category/brand/campaign management, general product moderation, or generic audit-log access. Refund and image-cleanup audit data are feature-specific.
 - Refund operations support one full INR refund per order, initiated by an admin. There is no customer refund request/eligibility endpoint, partial refund contract, return workflow or webhook endpoint.
@@ -77,12 +79,14 @@
 
 Do not call an absent route from the frontend or present local-only state as synchronized account data. Propose a backend/API/database change before implementing a feature that requires persistence or server-authoritative decisions.
 
-## Phase 2 homepage and discovery integration
+## Phase 2 homepage and Phase 3 catalog integration
 
-The homepage, catalog, product cards, product detail, and device-local wishlist use the existing typed frontend API wrappers for `GET /products` and `GET /products/{product_id}`. Public product fields consumed by discovery are `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `image_url`. The API client uses the environment-configured `NEXT_PUBLIC_API_BASE_URL`; these public reads do not require authentication.
+The homepage, catalog, product cards, product detail, and device-local wishlist use typed frontend wrappers for `GET /products/catalog`, `GET /products/categories`, and `GET /products/{product_id}`. `GET /products` remains available for compatibility but is no longer used by discovery UI. Public product fields consumed by discovery are `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `image_url`. The API client uses the environment-configured `NEXT_PUBLIC_API_BASE_URL`; these public reads do not require authentication.
 
-Catalog search, category selection, sorting, and pagination currently run in the browser over the full `GET /products` response. The query string supports the frontend's `q` and `category` navigation state, but those values are not sent as backend query parameters. This is a bounded implementation for the current API contract, not a scalable substitute for server-side discovery.
+Catalog search, category selection, price and stock filters, sorting, and pagination are URL-shareable and run server-side through `GET /products/catalog`. Search matches product name, category, and description; literal `%`, `_`, and backslash characters are escaped. Public visibility follows the existing active/approved-vendor eligibility query. The categories endpoint derives category counts from those same eligible listings. Product ID filters support efficient resolution of local wishlist and browsing-history IDs without downloading the full list.
 
 The following requested merchandising data is not present in the product schema or an API: original/list price and discount, ratings/reviews, sales/ranking signals, product creation dates, promotional campaigns, personalized recommendations, and structured category imagery. Accordingly, the homepage displays live catalog prices and stock only; it does not label products as deals, trending, bestsellers, new arrivals, or personalized recommendations. Its general discovery section is explicitly non-personalized.
 
 Wishlist and recently viewed state store product IDs only in this browser's local storage. There is no wishlist or recently viewed API/database model, account synchronization, or multiple-list contract. The UI identifies this limitation and resolves saved IDs against the current public catalog. No backend route was added or inferred for Phase 2.
+
+Phase 3 adds the two documented catalog routes and response schemas only. It does not add a category table, migration, ratings, discounts, brands, facets, or personalization data.

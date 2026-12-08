@@ -24,17 +24,18 @@ The current public product endpoint returns the full catalog; it has no server-s
 | Phase | Scope | Dependencies / exit criteria |
 |---|---|---|
 | 1. Shared app frame and design system | Global responsive shell, navigation, footer, tokens, skip link and shared primitives. **Implemented in this milestone.** | Keep existing auth/cart/order providers and all route behavior; verify lint and production build. |
-| 2. Catalog discovery | **Implemented in this milestone.** Responsive homepage sections, manual carousel, live categories/catalog, client-side search/category/sort/pagination, device-local wishlist/recent views, product-card improvements, and loading/empty/error/retry states. | Uses the existing public `/products` and `/products/{product_id}` contracts only. Query, category, sort and pagination are client-side over the full catalog. Define a server-side discovery contract before scaling. |
-| 3. Product detail and seller context | Expand product detail/gallery and seller context; add variants only after defining product/variant data contracts. | Existing product has a single optional `image_url`, price, stock and free-form category. Requires model/schema/API work for galleries, variants, brands and structured categories. |
-| 4. Customer shopping continuity | Persistent wishlist and multiple lists, recently viewed, profile editing/addresses, comparison, recommendations. | Requires authenticated persistence endpoints and database models for wishlists/lists, addresses and possibly recommendation signals. Browser-only persistence must be explicitly labelled and must not imply account synchronization. |
-| 5. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
-| 6. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
-| 7. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
-| 8. AI capabilities | Conversational assistant, semantic/visual search, review summaries, fashion/outfit suggestions and price alerts. | Requires product metadata/indexing, consent/data-retention decisions, model/provider architecture and dedicated APIs. None is present today. |
+| 2. Homepage and initial discovery | **Implemented in milestone 2.** Responsive homepage sections, manual carousel, live categories/catalog, local wishlist/recent views, product cards, and loading/empty/error/retry states. | Uses live product data and avoids unsupported deals, ratings, ranking, campaign or personalization claims. |
+| 3. Advanced catalog search and browsing | **Implemented in milestone 3.** Server-side search, category/price/stock filters, sorting, URL-shareable pagination, derived category counts, accessible suggestions, and efficient product-ID resolution. | Adds public `/products/catalog` and `/products/categories`; legacy `/products` is retained unchanged. Category names remain free-form strings; no taxonomy, facets, brand or merchandising fields are introduced. |
+| 4. Product detail and seller context | Expand product detail/gallery and seller context; add variants only after defining product/variant data contracts. | Existing product has a single optional `image_url`, price, stock and free-form category. Requires model/schema/API work for galleries, variants, brands and structured categories. |
+| 5. Customer shopping continuity | Persistent wishlist and multiple lists, recently viewed, profile editing/addresses, comparison, recommendations. | Requires authenticated persistence endpoints and database models for wishlists/lists, addresses and possibly recommendation signals. Browser-only persistence must be explicitly labelled and must not imply account synchronization. |
+| 6. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
+| 7. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
+| 8. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
+| 9. AI capabilities | Conversational assistant, semantic/visual search, review summaries, fashion/outfit suggestions and price alerts. | Requires product metadata/indexing, consent/data-retention decisions, model/provider architecture and dedicated APIs. None is present today. |
 
 ## Risks and dependencies
 
-- **API capability and scale:** A client-side filter over the complete current product list is not a scalable substitute for a paginated catalog API. Resolve API contracts before implementing production-scale discovery.
+- **API capability and scale:** Phase 3 adds server-side filtering and bounded pages, but catalog query performance still depends on database indexes and realistic production load. Categories are derived from free-form product strings and do not provide managed taxonomy or faceted counts.
 - **Auth storage:** The current provider stores a verified access token in `sessionStorage`. This is tab-scoped but readable by JavaScript and therefore exposed to XSS. There is no refresh, revocation or logout API. A future HttpOnly-cookie design requires backend support and CORS/CSRF decisions.
 - **Deployment/CORS:** Backend CORS currently allows localhost origins only. Add the deployed frontend origin through an explicit environment/deployment configuration before cross-origin production integration.
 - **Payments/refunds:** Razorpay verification is server-authoritative and currently client-triggered; no webhook or idempotency endpoint is present. Refund APIs implement a full refund, admin initiated, with persisted status/audit; no customer request, partial refund or return eligibility policy exists.
@@ -97,4 +98,29 @@ The current public product endpoint returns the full catalog; it has no server-s
 - Production-browser smoke checks confirmed one shared header, one footer, one main landmark, carousel arrow-key and pointer navigation, the wishlist empty state, and no horizontal overflow at a 360 CSS-pixel viewport. Catalog loading/error/retry states render.
 - The local backend at `127.0.0.1:8000` is unavailable, so live catalog integration, real product-card navigation, and product-image loading could not be exercised. The browser displayed the intended catalog connection error; no product data was fabricated for the check.
 - There is no frontend automated component/browser test runner in the project.
-- Client-side discovery will need a server-side query/pagination contract before use with a large catalog.
+- Phase 3 replaces the original client-side full-catalog discovery with bounded server-side queries; verify query plans and indexes under representative production load before scaling.
+
+## Milestone 3 delivered: server-side catalog and search
+
+### Files created
+
+- `backend/tests/test_product_catalog_routes.py`
+- `frontend/src/components/products/product-catalog-filters.tsx`
+- `frontend/src/components/products/product-search-box.tsx`
+- `frontend/src/lib/product-catalog-state.ts`
+
+### Files modified
+
+- Backend: `backend/app/routes/products.py`, `backend/app/schemas.py`
+- Frontend: `frontend/src/app/cart/page.tsx`, `frontend/src/app/products/page.tsx`, `frontend/src/components/home/homepage-experience.tsx`, `frontend/src/components/layout/site-header.tsx`, `frontend/src/components/orders/reorder-order-button.tsx`, `frontend/src/components/products/product-catalog.tsx`, `frontend/src/components/products/wishlist-page-content.tsx`, `frontend/src/components/ui/button.tsx`, `frontend/src/lib/api/endpoints.ts`, `frontend/src/lib/api/products.ts`, `frontend/src/types/product.ts`
+- Documentation: this roadmap, the API contract matrix, and the feature status.
+
+### Implementation and verification
+
+- Added public, typed `/products/catalog` and `/products/categories` contracts. Existing `GET /products` is unchanged. The new catalog endpoint uses the established public-product eligibility query, escaped literal search, server-side filters and stable sorting/pagination. No database migration or new model was needed.
+- Added catalog-backed header suggestions with keyboard support, URL parsing/building for shareable filters and pages, responsive desktop/mobile filters, active filter removal, pagination, and explicit loading/error/empty states.
+- Migrated homepage/category sections and local wishlist/recent-history/cart/reorder lookup paths to bounded catalog requests or ID filters.
+- `backend\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v`: 65 tests passed.
+- `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass.
+- Live `/products/catalog` and `/products/categories` checks returned the documented contracts, including literal percent search. Browser smoke checks confirmed the shared header/footer render once, category and product navigation, keyboard/pointer search suggestions, mobile filter open/Escape close, zero page errors, and no horizontal overflow at a 360px viewport.
+- Missing data/contracts remain as documented: managed taxonomy/facets, ratings/reviews, original prices/discounts, brand/variant data, recommendations, and server-persisted wishlist or browsing history.

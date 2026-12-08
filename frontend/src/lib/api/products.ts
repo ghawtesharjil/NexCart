@@ -1,20 +1,183 @@
 import { ApiError, apiClient } from "@/lib/api/client";
 import { PRODUCT_ENDPOINTS } from "@/lib/api/endpoints";
 import type {
+  ProductCatalogParams,
+  ProductCatalogResponse,
+  ProductCategoryResponse,
   ProductCreate,
   ProductImageOperationResponse,
   ProductResponse,
   ProductUpdate,
 } from "@/types/product";
 
+const MAX_CATALOG_PRICE = 99_999_999.99;
+
+function isSafeIntegerAtLeast(value: unknown, minimum: number): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= minimum;
+}
+
+function isProductResponse(value: unknown): value is ProductResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const product = value as Record<string, unknown>;
+  return (
+    isSafeIntegerAtLeast(product.id, 1) &&
+    typeof product.name === "string" &&
+    (product.description === undefined ||
+      product.description === null ||
+      typeof product.description === "string") &&
+    typeof product.price === "number" &&
+    Number.isFinite(product.price) &&
+    product.price > 0 &&
+    isSafeIntegerAtLeast(product.stock, 0) &&
+    typeof product.category === "string" &&
+    (typeof product.vendor_id === "number" || product.vendor_id === null) &&
+    (product.image_url === undefined ||
+      typeof product.image_url === "string" ||
+      product.image_url === null)
+  );
+}
+
+function isProductResponseArray(value: unknown): value is ProductResponse[] {
+  return Array.isArray(value) && value.every(isProductResponse);
+}
+
+function isProductCategoryResponse(
+  value: unknown,
+): value is ProductCategoryResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const category = value as Record<string, unknown>;
+  return (
+    typeof category.name === "string" &&
+    isSafeIntegerAtLeast(category.count, 0)
+  );
+}
+
 function requireProduct(
   product: ProductResponse | undefined,
 ): ProductResponse {
-  if (!product || typeof product !== "object") {
+  if (!isProductResponse(product)) {
     throw new Error("The product service did not return a product.");
   }
 
   return product;
+}
+
+function requireProductCatalog(value: unknown): ProductCatalogResponse {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("The product service returned an invalid catalog response.");
+  }
+
+  const response = value as Record<string, unknown>;
+  const items = response.items;
+  const total = response.total;
+  const page = response.page;
+  const pageSize = response.page_size;
+  const totalPages = response.total_pages;
+  if (
+    !isProductResponseArray(items) ||
+    !isSafeIntegerAtLeast(total, 0) ||
+    !isSafeIntegerAtLeast(page, 1) ||
+    !isSafeIntegerAtLeast(pageSize, 1) ||
+    pageSize > 100 ||
+    !isSafeIntegerAtLeast(totalPages, 1)
+  ) {
+    throw new Error("The product service returned an invalid catalog response.");
+  }
+
+  return {
+    items,
+    total,
+    page,
+    page_size: pageSize,
+    total_pages: totalPages,
+  };
+}
+
+function validateCatalogParams(params: ProductCatalogParams): void {
+  if (params.query && params.query.length > 150) {
+    throw new RangeError("Search text must be 150 characters or fewer.");
+  }
+  if (params.category && params.category.length > 100) {
+    throw new RangeError("Category must be 100 characters or fewer.");
+  }
+  for (const [label, price] of [
+    ["Minimum price", params.minPrice],
+    ["Maximum price", params.maxPrice],
+  ] as const) {
+    if (
+      price !== undefined &&
+      (!Number.isFinite(price) || price < 0 || price > MAX_CATALOG_PRICE)
+    ) {
+      throw new RangeError(`${label} must be a valid supported price.`);
+    }
+  }
+  if (
+    params.minPrice !== undefined &&
+    params.maxPrice !== undefined &&
+    params.minPrice > params.maxPrice
+  ) {
+    throw new RangeError("Minimum price cannot exceed maximum price.");
+  }
+  if (
+    params.page !== undefined &&
+    (!Number.isSafeInteger(params.page) || params.page < 1)
+  ) {
+    throw new RangeError("Page must be a positive integer.");
+  }
+  if (
+    params.pageSize !== undefined &&
+    (!Number.isSafeInteger(params.pageSize) ||
+      params.pageSize < 1 ||
+      params.pageSize > 100)
+  ) {
+    throw new RangeError("Page size must be between 1 and 100.");
+  }
+  if (
+    params.productIds &&
+    (params.productIds.length > 500 ||
+      params.productIds.some(
+        (id) => !Number.isSafeInteger(id) || id < 1,
+      ))
+  ) {
+    throw new RangeError("Product IDs must contain at most 500 positive integers.");
+  }
+}
+
+function buildProductCatalogPath(params: ProductCatalogParams): string {
+  validateCatalogParams(params);
+  const search = new URLSearchParams();
+  const query = params.query?.trim();
+  const category = params.category?.trim();
+
+  if (query) {
+    search.set("q", query);
+  }
+  if (category) {
+    search.set("category", category);
+  }
+  if (params.minPrice !== undefined) {
+    search.set("min_price", String(params.minPrice));
+  }
+  if (params.maxPrice !== undefined) {
+    search.set("max_price", String(params.maxPrice));
+  }
+  if (params.inStock !== undefined) {
+    search.set("in_stock", String(params.inStock));
+  }
+  search.set("sort", params.sort ?? "relevance");
+  search.set("page", String(params.page ?? 1));
+  search.set("page_size", String(params.pageSize ?? 24));
+  for (const productId of params.productIds ?? []) {
+    search.append("product_id", String(productId));
+  }
+
+  return `${PRODUCT_ENDPOINTS.catalog}?${search.toString()}`;
 }
 
 export async function getProducts(
@@ -25,11 +188,76 @@ export async function getProducts(
     { signal },
   );
 
-  if (!Array.isArray(products)) {
+  if (!isProductResponseArray(products)) {
     throw new Error("The product service did not return a product list.");
   }
 
   return products;
+}
+
+export async function getProductCatalog(
+  params: ProductCatalogParams = {},
+  signal?: AbortSignal,
+): Promise<ProductCatalogResponse> {
+  return requireProductCatalog(
+    await apiClient.get<unknown>(buildProductCatalogPath(params), { signal }),
+  );
+}
+
+export async function getProductCategories(
+  signal?: AbortSignal,
+): Promise<ProductCategoryResponse[]> {
+  const categories = await apiClient.get<unknown[]>(
+    PRODUCT_ENDPOINTS.categories,
+    { signal },
+  );
+  if (!Array.isArray(categories) || !categories.every(isProductCategoryResponse)) {
+    throw new Error("The product service returned invalid categories.");
+  }
+  return categories;
+}
+
+export async function getProductsByIds(
+  productIds: readonly number[],
+  signal?: AbortSignal,
+): Promise<ProductResponse[]> {
+  const uniqueIds = [...new Set(productIds)];
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  validateCatalogParams({ productIds: uniqueIds });
+  const firstPage = await getProductCatalog(
+    {
+      productIds: uniqueIds,
+      page: 1,
+      pageSize: 100,
+      sort: "catalog",
+    },
+    signal,
+  );
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.total_pages - 1 }, (_, index) =>
+      getProductCatalog(
+        {
+          productIds: uniqueIds,
+          page: index + 2,
+          pageSize: 100,
+          sort: "catalog",
+        },
+        signal,
+      ),
+    ),
+  );
+  const productsById = new Map(
+    [firstPage, ...remainingPages].flatMap((page) =>
+      page.items.map((product) => [product.id, product] as const),
+    ),
+  );
+
+  return uniqueIds
+    .map((productId) => productsById.get(productId))
+    .filter((product): product is ProductResponse => product !== undefined);
 }
 
 export async function getMyProducts(

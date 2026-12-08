@@ -11,7 +11,7 @@ import { ApiError } from "@/lib/api/client";
 import { getCartApiErrorMessage } from "@/lib/api/cart";
 import {
   getProductApiErrorMessage,
-  getProducts,
+  getProductsByIds,
 } from "@/lib/api/products";
 import type { CartResponse } from "@/types/cart";
 import type { OrderResponse } from "@/types/order";
@@ -91,14 +91,6 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
         throw new Error("The returned cart does not belong to this customer.");
       }
 
-      let products;
-      try {
-        products = await getProducts();
-      } catch (error) {
-        setErrorMessage(getProductApiErrorMessage(error));
-        return;
-      }
-
       const requestedItems = new Map<number, ReorderItem>();
       const invalidProductIds = new Set<number>();
       const issues: string[] = [];
@@ -135,7 +127,17 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
         }
       }
 
-      const productsById = new Map(products.map((product) => [product.id, product]));
+      let products;
+      try {
+        products = await getProductsByIds([...requestedItems.keys()]);
+      } catch (error) {
+        setErrorMessage(getProductApiErrorMessage(error));
+        return;
+      }
+
+      const productsById = new Map(
+        products.map((product) => [product.id, product]),
+      );
       let addedProducts = 0;
       let addedQuantity = 0;
       let outcomeUncertain = false;

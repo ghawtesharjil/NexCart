@@ -1,6 +1,6 @@
 # NexCart frontend feature status
 
-**Audit snapshot:** 2026-12-08. Status reflects checked-in UI/services and registered backend routes, not roadmap intent.
+**Audit snapshot:** 2026-12-08, updated for Phase 3. Status reflects checked-in UI/services and registered backend routes, not roadmap intent.
 
 Legend: **Implemented** = working frontend flow backed by existing API; **Partial** = a basic flow exists but important marketplace behavior is missing; **Not implemented** = no corresponding production UI/API.
 
@@ -9,8 +9,8 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | Area | Status | Current implementation / gap |
 |---|---|---|
 | Responsive site frame | Implemented | Shared header/footer, responsive navigation and design tokens; see Phase 1 milestone. |
-| Home and brand/about | Partial | Phase 2 adds an accessible manual hero carousel, live category links, catalog highlights, conditional fashion/electronics groups, non-personalized discovery, device-local recently viewed items, marketplace banners and verified-truth trust copy. API loading/retry/error/empty states are included. Deals, trends, bestsellers, new arrivals and campaigns are not asserted because their supporting data/services do not exist. |
-| Catalog | Partial | Phase 2 adds client-side search, category filter, sort, pagination, URL-seeded `q`/`category`, retry/error/empty states and responsive cards over the public `GET /products` response. The backend returns the full list without discovery parameters; server-side filtering and pagination remain a scale/API gap. |
+| Home and brand/about | Partial | Phase 2 adds an accessible manual hero carousel, live category links, catalog highlights, conditional fashion/electronics groups, non-personalized discovery, device-local recently viewed items, marketplace banners and verified-truth trust copy. Product collections and recently viewed IDs resolve through the Phase 3 paginated catalog API. API loading/retry/error/empty states are included. Deals, trends, bestsellers, new arrivals and campaigns are not asserted because their supporting data/services do not exist. |
+| Catalog | Partial | Phase 3 adds URL-shareable server-side search, category/price/stock filters, sorting, pagination, category counts, a mobile filter dialog, and accessible catalog-backed search suggestions. It preserves the legacy full-list endpoint and its public visibility rules. Structured facets/taxonomy and merchandising signals remain unavailable. |
 | Product detail | Partial | Fetches one product, displays one optional image, price, category, stock and description, supports quantity/add-to-cart, device-local wishlist and recently viewed tracking. No gallery, variants, seller storefront, compare, reviews or ratings. |
 | Cart | Implemented | Authenticated server cart; add/update/remove/clear, stock-aware controls, error/retry and empty states. |
 | Checkout and payment | Partial | Shipping address and order creation, order detail and Razorpay test checkout/verification are integrated. No saved addresses, delivery choices, taxes, promotions or webhook/reconciliation flow. |
@@ -53,3 +53,13 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 - API truth, Phase 2 data limits and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
 - Implementation order, dependencies, risks and testing approach: [frontend-implementation-roadmap.md](./frontend-implementation-roadmap.md).
 - Existing backend test coverage is focused on product image handling/cleanup and refund service. Frontend has lint, TypeScript and build checks; no frontend automated test runner was present at audit time.
+
+## Phase 3 catalog discovery
+
+- Implemented public `GET /products/catalog` and `GET /products/categories` routes using existing product and vendor tables; no migration or new category model is needed.
+- Search, exact category, min/max price, stock availability, stable sorting, pagination and batched product-ID lookup are validated and applied server-side. Product results continue to use the established active/approved-vendor visibility query.
+- The frontend now has a typed catalog client, URL state parsing/building, accessible debounced suggestions, responsive filter controls, filter chips, pagination, loading/error/empty states, and a mobile filter dialog.
+- Homepage, header search, cart, wishlist, and reorder product resolution use the paginated endpoint instead of downloading all public products. Existing `GET /products` remains backward compatible.
+- Catalog API contract tests cover search fields and literal matching, combined filters/sorting/pagination, stable out-of-range behavior, product-ID visibility, category counts, stock filtering, and invalid price ranges.
+- Verification: all 65 backend unit tests pass; frontend ESLint, `npx tsc --noEmit`, and `npm run build` pass. Live catalog/categories endpoints returned the documented response shapes. Production-browser smoke checks confirmed one shared header/footer, category and product navigation, keyboard/pointer suggestions, mobile filter open/Escape close, no page errors, and no horizontal overflow at a 360px viewport.
+- Remaining API/data gaps: managed category taxonomy/facets, ratings, original prices/discounts, brands, variants, campaigns, recommendations, and synchronized wishlist/recently-viewed data.

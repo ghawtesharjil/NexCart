@@ -1,8 +1,11 @@
 
 from datetime import datetime, timezone
+from decimal import Decimal
+import math
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile, status
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.core.dependencies import (
@@ -42,6 +45,8 @@ from app.models import (
 )
 from app.schemas import (
     ProductCreate,
+    ProductCatalogResponse,
+    ProductCategoryResponse,
     ProductImageCleanupJobResponse,
     ProductImageCleanupRetryResponse,
     ProductImageOperationResponse,
@@ -63,6 +68,13 @@ CLEANUP_ERROR_CODES = {
     "manually_requeued",
     "attempts_exhausted_after_lease",
 }
+
+MAX_CATALOG_PRICE = Decimal("99999999.99")
+
+
+def _escaped_like_pattern(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 def _cleanup_job_response(
@@ -492,6 +504,125 @@ def get_products(
     db: Session = Depends(get_db)
 ):
     return public_products_query(db).all()
+
+
+@router.get("/categories", response_model=list[ProductCategoryResponse])
+def get_product_categories(
+    db: Session = Depends(get_db),
+):
+    rows = (
+        public_products_query(db)
+        .with_entities(Product.category, func.count(Product.id))
+        .group_by(Product.category)
+        .order_by(func.lower(Product.category), Product.category)
+        .all()
+    )
+    return [{"name": name, "count": count} for name, count in rows]
+
+
+@router.get("/catalog", response_model=ProductCatalogResponse)
+def get_product_catalog(
+    q: str | None = Query(default=None, max_length=150),
+    category: str | None = Query(default=None, max_length=100),
+    min_price: Decimal | None = Query(
+        default=None,
+        ge=0,
+        le=MAX_CATALOG_PRICE,
+    ),
+    max_price: Decimal | None = Query(
+        default=None,
+        ge=0,
+        le=MAX_CATALOG_PRICE,
+    ),
+    in_stock: bool | None = None,
+    sort: Literal[
+        "catalog",
+        "relevance",
+        "price_asc",
+        "price_desc",
+        "name_asc",
+    ] = "relevance",
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=24, ge=1, le=100),
+    product_ids: list[int] | None = Query(
+        default=None,
+        alias="product_id",
+        min_length=1,
+        max_length=500,
+    ),
+    db: Session = Depends(get_db),
+):
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Minimum price cannot exceed maximum price.",
+        )
+
+    query = public_products_query(db)
+    search_term = q.strip().lower() if q else ""
+    if search_term:
+        pattern = _escaped_like_pattern(search_term)
+        query = query.filter(
+            or_(
+                Product.name.ilike(pattern, escape="\\"),
+                Product.category.ilike(pattern, escape="\\"),
+                Product.description.ilike(pattern, escape="\\"),
+            )
+        )
+
+    if category and category.strip():
+        query = query.filter(
+            func.lower(Product.category) == category.strip().lower()
+        )
+    if min_price is not None:
+        query = query.filter(Product.price >= min_price)
+    if max_price is not None:
+        query = query.filter(Product.price <= max_price)
+    if in_stock is True:
+        query = query.filter(Product.stock > 0)
+    elif in_stock is False:
+        query = query.filter(Product.stock == 0)
+    if product_ids is not None:
+        query = query.filter(Product.id.in_(set(product_ids)))
+
+    if sort == "price_asc":
+        ordering = (Product.price.asc(), Product.id.asc())
+    elif sort == "price_desc":
+        ordering = (Product.price.desc(), Product.id.asc())
+    elif sort == "name_asc":
+        ordering = (func.lower(Product.name).asc(), Product.id.asc())
+    elif sort == "relevance" and search_term:
+        pattern = _escaped_like_pattern(search_term)
+        starts_with_pattern = pattern.replace("%", "", 1)
+        relevance = case(
+            (func.lower(Product.name) == search_term, 0),
+            (
+                Product.name.ilike(starts_with_pattern, escape="\\"),
+                1,
+            ),
+            (Product.category.ilike(pattern, escape="\\"), 2),
+            else_=3,
+        )
+        ordering = (relevance, Product.id.asc())
+    else:
+        ordering = (Product.id.asc(),)
+
+    total = query.order_by(None).count()
+    total_pages = max(1, math.ceil(total / page_size))
+    effective_page = min(page, total_pages)
+    items = (
+        query.order_by(*ordering)
+        .offset((effective_page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {
+        "items": items,
+        "total": total,
+        "page": effective_page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
 
 
 # 3. Get product by ID

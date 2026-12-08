@@ -11,6 +11,8 @@ export const VENDOR_ENDPOINTS = {
 
 export const PRODUCT_ENDPOINTS = {
   list: "/products",
+  catalog: "/products/catalog",
+  categories: "/products/categories",
   mine: "/products/my",
   create: "/products/",
   byId: (productId: number) => `/products/${productId}`,

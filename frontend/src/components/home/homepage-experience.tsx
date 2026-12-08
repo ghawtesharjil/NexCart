@@ -1,52 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { HomepageHero } from "@/components/home/homepage-hero";
 import { ProductSection } from "@/components/home/product-section";
 import { useProductPreferences } from "@/components/products/product-preferences-provider";
+import { ProductSearchBox } from "@/components/products/product-search-box";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { Input } from "@/components/ui/input";
 import {
   getProductApiErrorMessage,
-  getProducts,
+  getProductCatalog,
+  getProductCategories,
+  getProductsByIds,
 } from "@/lib/api/products";
-import type { ProductResponse } from "@/types/product";
+import type {
+  ProductCategoryResponse,
+  ProductResponse,
+} from "@/types/product";
 
 type CatalogState =
   | { status: "loading" }
-  | { status: "loaded"; products: ProductResponse[] }
-  | { status: "error"; message: string };
-
-interface CategorySummary {
-  name: string;
-  count: number;
-}
-
-const EMPTY_PRODUCTS: ProductResponse[] = [];
-
-function getCategorySummaries(products: ProductResponse[]): CategorySummary[] {
-  const counts = new Map<string, number>();
-  for (const product of products) {
-    const category = product.category.trim();
-    if (category) {
-      counts.set(category, (counts.get(category) ?? 0) + 1);
+  | {
+      status: "loaded";
+      products: ProductResponse[];
+      categories: ProductCategoryResponse[];
+      fashionCategory: string | null;
+      fashionProducts: ProductResponse[];
+      electronicsCategory: string | null;
+      electronicsProducts: ProductResponse[];
     }
-  }
-
-  return [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((left, right) => left.name.localeCompare(right.name));
-}
+  | { status: "error"; message: string };
 
 function CategoryTile({
   category,
   index,
 }: {
-  category: CategorySummary;
+  category: ProductCategoryResponse;
   index: number;
 }) {
   const tileTone = [
@@ -206,6 +198,11 @@ function MarketplaceBanners() {
 export function HomepageExperience() {
   const [catalog, setCatalog] = useState<CatalogState>({ status: "loading" });
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [recentlyViewed, setRecentlyViewed] = useState<
+    | { key: string; status: "loaded"; products: ProductResponse[] }
+    | { key: string; status: "error"; message: string }
+    | { key: string; status: "loading" }
+  >({ key: "", status: "loading" });
   const {
     error: preferencesError,
     recentlyViewedIds,
@@ -215,13 +212,97 @@ export function HomepageExperience() {
   useEffect(() => {
     const controller = new AbortController();
 
-    void getProducts(controller.signal)
+    async function loadCatalog() {
+      try {
+        const [catalogPage, categories] = await Promise.all([
+          getProductCatalog(
+            { page: 1, pageSize: 8, sort: "catalog" },
+            controller.signal,
+          ),
+          getProductCategories(controller.signal),
+        ]);
+        const fashionCategory =
+          categories.find((item) =>
+            /fashion|apparel|clothing|lifestyle|beauty/i.test(item.name),
+          )?.name ?? null;
+        const electronicsCategory =
+          categories.find((item) => /electronics?/i.test(item.name))?.name ??
+          null;
+        const [fashionPage, electronicsPage] = await Promise.all([
+          fashionCategory
+            ? getProductCatalog(
+                {
+                  category: fashionCategory,
+                  page: 1,
+                  pageSize: 4,
+                  sort: "catalog",
+                },
+                controller.signal,
+              )
+            : Promise.resolve(null),
+          electronicsCategory
+            ? getProductCatalog(
+                {
+                  category: electronicsCategory,
+                  page: 1,
+                  pageSize: 4,
+                  sort: "catalog",
+                },
+                controller.signal,
+              )
+            : Promise.resolve(null),
+        ]);
+
+        if (!controller.signal.aborted) {
+          setCatalog({
+            status: "loaded",
+            products: catalogPage.items,
+            categories,
+            fashionCategory,
+            fashionProducts: fashionPage?.items ?? [],
+            electronicsCategory,
+            electronicsProducts: electronicsPage?.items ?? [],
+          });
+        }
+      } catch (error: unknown) {
+        if (!controller.signal.aborted) {
+          setCatalog({
+            status: "error",
+            message: getProductApiErrorMessage(error),
+          });
+        }
+      }
+    }
+
+    void loadCatalog();
+
+    return () => controller.abort();
+  }, [reloadVersion]);
+
+  const recentRequestKey =
+    preferencesStatus === "ready" ? recentlyViewedIds.join(",") : "";
+
+  useEffect(() => {
+    if (preferencesStatus !== "ready" || recentlyViewedIds.length === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const requestKey = recentlyViewedIds.join(",");
+    void getProductsByIds(recentlyViewedIds, controller.signal)
       .then((products) => {
-        setCatalog({ status: "loaded", products });
+        if (!controller.signal.aborted) {
+          setRecentlyViewed({
+            key: requestKey,
+            status: "loaded",
+            products,
+          });
+        }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setCatalog({
+          setRecentlyViewed({
+            key: requestKey,
             status: "error",
             message: getProductApiErrorMessage(error),
           });
@@ -229,39 +310,28 @@ export function HomepageExperience() {
       });
 
     return () => controller.abort();
-  }, [reloadVersion]);
+  }, [preferencesStatus, recentlyViewedIds]);
 
-  const products =
-    catalog.status === "loaded" ? catalog.products : EMPTY_PRODUCTS;
-  const categories = useMemo(() => getCategorySummaries(products), [products]);
-  const productsById = useMemo(
-    () => new Map(products.map((product) => [product.id, product])),
-    [products],
-  );
+  const products = catalog.status === "loaded" ? catalog.products : [];
+  const categories = catalog.status === "loaded" ? catalog.categories : [];
+  const fashionCategory =
+    catalog.status === "loaded" ? catalog.fashionCategory : null;
+  const fashionProducts =
+    catalog.status === "loaded" ? catalog.fashionProducts : [];
+  const electronicsCategory =
+    catalog.status === "loaded" ? catalog.electronicsCategory : null;
+  const electronicsProducts =
+    catalog.status === "loaded" ? catalog.electronicsProducts : [];
   const recentlyViewedProducts =
-    preferencesStatus === "ready"
-      ? recentlyViewedIds
-          .map((id) => productsById.get(id))
-          .filter((product): product is ProductResponse => product !== undefined)
+    recentlyViewed.key === recentRequestKey &&
+    recentlyViewed.status === "loaded"
+      ? recentlyViewed.products
       : [];
-  const fashionCategories = categories.filter((category) =>
-    /fashion|apparel|clothing|lifestyle|beauty/i.test(category.name),
-  );
-  const electronicsCategories = categories.filter((category) =>
-    /electronics?/i.test(category.name),
-  );
-  const fashionCategoryNames = new Set(
-    fashionCategories.map((category) => category.name),
-  );
-  const electronicsCategoryNames = new Set(
-    electronicsCategories.map((category) => category.name),
-  );
-  const fashionProducts = products.filter((product) =>
-    fashionCategoryNames.has(product.category.trim()),
-  );
-  const electronicsProducts = products.filter((product) =>
-    electronicsCategoryNames.has(product.category.trim()),
-  );
+  const recentlyViewedError =
+    recentlyViewed.key === recentRequestKey &&
+    recentlyViewed.status === "error"
+      ? recentlyViewed.message
+      : null;
 
   return (
     <>
@@ -274,6 +344,13 @@ export function HomepageExperience() {
           </p>
         </Container>
       ) : null}
+      {recentlyViewedError ? (
+        <Container>
+          <p className="py-3 text-sm text-red-700" role="alert">
+            Recently viewed products could not be loaded: {recentlyViewedError}
+          </p>
+        </Container>
+      ) : null}
 
       <section
         aria-label="Search NexCart products"
@@ -281,25 +358,7 @@ export function HomepageExperience() {
       >
         <Container>
           <div className="mx-auto max-w-3xl">
-            <form
-              action="/products"
-              className="flex items-end gap-3"
-              method="get"
-            >
-              <div className="min-w-0 flex-1">
-                <Input
-                  autoComplete="off"
-                  id="home-product-search"
-                  label="Search products"
-                  name="q"
-                  placeholder="What are you looking for?"
-                  type="search"
-                />
-              </div>
-              <Button className="shrink-0" type="submit">
-                Search
-              </Button>
-            </form>
+            <ProductSearchBox className="w-full" variant="home" />
             <Link
               className="mt-3 inline-flex text-sm font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               href="/wishlist"
@@ -415,14 +474,14 @@ export function HomepageExperience() {
 
       {catalog.status === "loaded" && catalog.products.length > 0 ? (
         <>
-          {fashionProducts.length > 0 ? (
+          {fashionCategory && fashionProducts.length > 0 ? (
             <div className="border-b border-border">
               <Container>
                 <ProductSection
                   actionHref={`/products?category=${encodeURIComponent(
-                    fashionCategories[0].name,
+                    fashionCategory,
                   )}`}
-                  actionLabel={`Explore ${fashionCategories[0].name}`}
+                  actionLabel={`Explore ${fashionCategory}`}
                   description="A selection of live listings in fashion, apparel and lifestyle categories."
                   products={fashionProducts.slice(0, 4)}
                   title="Fashion & lifestyle"
@@ -431,14 +490,14 @@ export function HomepageExperience() {
             </div>
           ) : null}
 
-          {electronicsProducts.length > 0 ? (
+          {electronicsCategory && electronicsProducts.length > 0 ? (
             <div className="border-b border-border">
               <Container>
                 <ProductSection
                   actionHref={`/products?category=${encodeURIComponent(
-                    electronicsCategories[0].name,
+                    electronicsCategory,
                   )}`}
-                  actionLabel={`Explore ${electronicsCategories[0].name}`}
+                  actionLabel={`Explore ${electronicsCategory}`}
                   description="Products from matching electronics categories in the current catalog."
                   products={electronicsProducts.slice(0, 4)}
                   title="Electronics"

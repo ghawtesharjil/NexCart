@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
 import { useOrderSession } from "@/components/orders/order-session-provider";
+import { ProductSearchBox } from "@/components/products/product-search-box";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 
@@ -163,7 +164,7 @@ export function SiteHeader() {
           </Link>
         </Container>
       </div>
-      <Container className="flex min-h-[72px] items-center justify-between gap-4">
+      <Container className="flex min-h-[72px] flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3 lg:flex-nowrap lg:py-0">
         <Link
           href="/#top"
           aria-label="NexCart home"
@@ -179,6 +180,8 @@ export function SiteHeader() {
             NexCart<span className="text-brand">.</span>
           </span>
         </Link>
+
+        <ProductSearchBox className="order-3 w-full lg:order-0 lg:min-w-0 lg:max-w-md lg:flex-1" />
 
         <nav
           aria-label="Main navigation"
