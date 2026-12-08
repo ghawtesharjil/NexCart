@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useProductPreferences } from "@/components/products/product-preferences-provider";
+import { useWishlist } from "@/components/products/wishlist-provider";
 
 interface Announcement {
   message: string;
@@ -18,21 +18,32 @@ export function ProductWishlistButton({
 }) {
   const {
     error,
+    productIds,
     status,
-    toggleWishlist,
-    wishlistIds,
-  } = useProductPreferences();
+    syncStatus,
+    toggleProduct,
+  } = useWishlist();
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
-  const isSaved = wishlistIds.includes(productId);
-  const disabled = status !== "ready";
+  const isSaved = productIds.includes(productId);
+  const disabled =
+    (status !== "guest" && status !== "ready") ||
+    syncStatus === "syncing";
+  const wishlistLabel =
+    status === "guest"
+      ? "this device's wishlist"
+      : "all your wishlists";
 
-  function handleToggle() {
-    const result = toggleWishlist(productId);
+  async function handleToggle() {
+    const result = await toggleProduct(productId);
     setAnnouncement({
       message: result.ok
         ? result.saved
-          ? `${productName} saved on this device.`
-          : `${productName} removed from this device's wishlist.`
+          ? status === "guest"
+            ? `${productName} saved on this device.`
+            : `${productName} saved to your account wishlist.`
+          : status === "guest"
+            ? `${productName} removed from this device's wishlist.`
+            : `${productName} removed from your account wishlists.`
         : result.message,
       isError: !result.ok,
     });
@@ -43,18 +54,20 @@ export function ProductWishlistButton({
       <Button
         aria-label={
           isSaved
-            ? `Remove ${productName} from this device's wishlist`
-            : `Save ${productName} to this device's wishlist`
+            ? `Remove ${productName} from ${wishlistLabel}`
+            : `Save ${productName} to ${wishlistLabel}`
         }
         aria-pressed={isSaved}
         className="h-11 w-11 rounded-full border border-border bg-white/95 p-0 text-brand shadow-sm hover:bg-white"
         disabled={disabled}
-        onClick={handleToggle}
+        onClick={() => void handleToggle()}
         title={
           error ??
-          (status === "loading"
-            ? "Loading saved items"
-            : "Wishlist is stored on this device only")
+          (syncStatus === "syncing"
+            ? "Wishlist items are syncing"
+            : status === "guest"
+              ? "Saved on this device only"
+              : "Save to your account wishlist")
         }
         variant="outline"
       >
@@ -81,7 +94,9 @@ export function ProductWishlistButton({
         {announcement?.message ||
           (error
             ? error
-            : "Wishlist changes are saved on this device only.")}
+            : status === "guest"
+              ? "Wishlist changes are saved on this device only."
+              : "Wishlist changes are saved to your NexCart account.")}
       </span>
     </>
   );

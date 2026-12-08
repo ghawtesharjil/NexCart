@@ -10,6 +10,7 @@ from app.routes import cart
 from app.routes import orders
 from app.routes import refunds
 from app.routes import payments
+from app.routes import wishlists
 
 
 from app.database import Base, engine
@@ -25,6 +26,8 @@ Base.metadata.create_all(
         not in {
             models.ProductImageCleanup.__tablename__,
             models.ProductImageCleanupRequeueAudit.__tablename__,
+            models.Wishlist.__tablename__,
+            models.WishlistItem.__tablename__,
         }
     ],
 )
@@ -58,6 +61,7 @@ app.include_router(cart.router)
 app.include_router(orders.router)
 app.include_router(payments.router)
 app.include_router(refunds.router)
+app.include_router(wishlists.router)
 
 # Root endpoint
 @app.get("/")

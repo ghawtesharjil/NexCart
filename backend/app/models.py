@@ -11,7 +11,8 @@ from sqlalchemy import (
     Text,
     Numeric,
     ForeignKey,
-    UniqueConstraint
+    UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -54,6 +55,12 @@ class Product(Base):
     cart_items = relationship(
     "CartItem",
     back_populates="product"
+    )
+
+    wishlist_items = relationship(
+        "WishlistItem",
+        back_populates="product",
+        cascade="all, delete-orphan",
     )
 
 
@@ -190,6 +197,12 @@ class User(Base):
     cascade="all, delete-orphan"
     )
 
+    wishlists = relationship(
+        "Wishlist",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
 
 class VendorProfile(Base):
     __tablename__ = "vendor_profiles"
@@ -324,6 +337,99 @@ class CartItem(Base):
         "Product",
         back_populates="cart_items"
     )
+
+
+class Wishlist(Base):
+    __tablename__ = "wishlists"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(name)) BETWEEN 1 AND 80",
+            name="ck_wishlists_name_length",
+        ),
+        Index(
+            "uq_wishlists_user_name_ci",
+            "user_id",
+            func.lower(text("name")),
+            unique=True,
+        ),
+        Index(
+            "uq_wishlists_default_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("is_default = true"),
+            sqlite_where=text("is_default = 1"),
+        ),
+        Index("ix_wishlists_user_updated_at", "user_id", "updated_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name = Column(String(80), nullable=False)
+    is_default = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    user = relationship("User", back_populates="wishlists")
+    items = relationship(
+        "WishlistItem",
+        back_populates="wishlist",
+        cascade="all, delete-orphan",
+        order_by="WishlistItem.created_at.desc()",
+    )
+
+
+class WishlistItem(Base):
+    __tablename__ = "wishlist_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "wishlist_id",
+            "product_id",
+            name="uq_wishlist_items_wishlist_product",
+        ),
+        CheckConstraint(
+            "product_id > 0",
+            name="ck_wishlist_items_product_id_positive",
+        ),
+        Index(
+            "ix_wishlist_items_wishlist_created_at",
+            "wishlist_id",
+            "created_at",
+        ),
+        Index("ix_wishlist_items_product_id", "product_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    wishlist_id = Column(
+        Integer,
+        ForeignKey("wishlists.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    product_id = Column(
+        Integer,
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    wishlist = relationship("Wishlist", back_populates="items")
+    product = relationship("Product", back_populates="wishlist_items")
 
 
 class Order(Base):

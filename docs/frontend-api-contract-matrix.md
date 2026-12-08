@@ -34,6 +34,22 @@
 | `POST` | `/products/image-cleanups/retry` | Admin | Exists in backend but is not exposed in the current frontend UI/API wrapper. Processes one due batch. |
 | `POST` | `/products/image-cleanups/{cleanup_job_id}/requeue` | Admin | Implemented in admin dashboard for exhausted jobs; bounded and audited by backend. |
 
+## Customer wishlists
+
+All routes below require an active customer Bearer token and enforce list ownership. The tables are created by the manual migration `backend/migrations/2026_12_08_add_customer_wishlists.sql`; application startup intentionally does not create them.
+
+| Method | Path | Access | Frontend status / contract notes |
+|---|---|---|---|
+| `GET` | `/wishlists/` | Customer | Lists the caller's wishlists; creates the default list on first access. Returns summaries and product IDs. |
+| `POST` | `/wishlists/` | Customer | Creates a list; body `{name}`; returns `201`. Names are trimmed, 1–80 characters, and unique per customer case-insensitively. |
+| `GET` | `/wishlists/{wishlist_id}?page=&page_size=` | Customer (owner only) | Returns paginated items, list summary, and public product details only when each listing is currently eligible. Unavailable saved IDs are represented without product details. Page size is 1–100. |
+| `PATCH` | `/wishlists/{wishlist_id}` | Customer (owner only) | Renames a list; body `{name}`. |
+| `DELETE` | `/wishlists/{wishlist_id}` | Customer (owner only) | Deletes a non-default list; returns `204`. The default list cannot be deleted. |
+| `POST` | `/wishlists/{wishlist_id}/items` | Customer (owner only) | Adds `{product_id}`; idempotent for an item already in that list. Product must be publicly eligible. |
+| `DELETE` | `/wishlists/{wishlist_id}/items/{product_id}` | Customer (owner only) | Removes the specified saved item; returns `204`. |
+| `POST` | `/wishlists/{wishlist_id}/items/{product_id}/move` | Customer (owner only) | Moves an item to another owned list; body `{target_wishlist_id}`. Existing target duplicates are handled without duplication. |
+| `POST` | `/wishlists/merge` | Customer | Merges `{product_ids}` into the default list. Returns accepted and unavailable IDs; duplicate IDs are deduplicated. The frontend keeps the guest record until this response confirms the merge. |
+
 ## Customer cart, orders and payments
 
 | Method | Path | Access | Frontend status / contract notes |
@@ -68,7 +84,7 @@
 
 ## Existing contract limits and missing APIs
 
-- No API is present for reviews/ratings, wishlist or multiple lists, product comparison, saved addresses, coupons/offers, managed categories/brands/campaigns, recommendations, recently viewed persistence, shipment tracking, notifications, customer return requests, or price alerts.
+- No API is present for reviews/ratings, product comparison, saved addresses, coupons/offers, managed categories/brands/campaigns, recommendations, recently viewed persistence, shipment tracking, notifications, customer return requests, or price alerts. Persistent customer wishlists and multiple lists were added in Phase 5.
 - Catalog filtering currently supports free-text search, exact category, price range, stock availability, sorting, pagination, and batches of product IDs. Faceted counts, structured taxonomy, and merchandising/ranking signals remain unavailable.
 - Vendor orders cannot be advanced by the vendor; only admin status update exists. There are no vendor analytics or return-management routes.
 - Admin routes do not provide customer listing/deactivation, category/brand/campaign management, general product moderation, or generic audit-log access. Refund and image-cleanup audit data are feature-specific.
@@ -98,3 +114,11 @@ The product detail page reads `GET /products/{product_id}` and uses the existing
 Add to cart delegates to the existing authenticated customer cart operation; Buy Now uses that same mutation and enters the existing checkout route only on success. Wishlist and recently viewed behavior continue to persist product IDs in browser-local storage. No endpoint, database model, migration, or backend route was added for this phase.
 
 Missing contracts remain for public seller profiles, multiple product images, variants, original/list prices and discounts, ratings/reviews, structured comparison attributes, delivery estimates/pincode checks, recommendations, and customer return requests. A product not found by the API becomes the route's custom not-found UI. Since the dynamic lookup runs beneath Suspense, Next.js streams the response as HTTP 200 with a `noindex` directive; the backend still returns HTTP 404 for the missing product.
+
+## Phase 5 persistent wishlist integration
+
+The frontend consumes the customer-only routes in the [Customer wishlists](#customer-wishlists) table through `frontend/src/lib/api/wishlists.ts`. List details are paginated and contain `items` with `product_id`, `created_at`, nullable `product`, and `is_available`. Product details are subject to the same current public-eligibility rules as catalog reads. The list summary includes `id`, `name`, `is_default`, `item_count`, `product_ids`, and timestamps.
+
+Guest-to-account merge accepts 1–500 positive strict integer IDs. The response includes the resulting default `wishlist`, `accepted_product_ids`, and `unavailable_product_ids`. The frontend binds the pending guest IDs to the customer ID observed at sync time, retains them on failure, and does not send a pending merge belonging to a different customer.
+
+Database rollout is manual: apply the forward SQL migration before serving these routes. The app excludes wishlist tables from startup `create_all`; no automatic schema creation or real-database migration was performed as part of frontend verification. Recently viewed synchronization remains unsupported and device-local.

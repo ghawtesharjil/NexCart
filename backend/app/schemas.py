@@ -2,7 +2,7 @@ from datetime import datetime
 from pydantic import EmailStr
 from typing import Literal
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from typing import Optional
 from decimal import Decimal
 
@@ -191,6 +191,76 @@ class CartResponse(BaseModel):
     user_id: int
     items: list[CartItemResponse]
     total_amount: Decimal
+
+
+class WishlistNameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Wishlist name cannot be blank.")
+        return normalized
+
+
+class WishlistCreateRequest(WishlistNameRequest):
+    pass
+
+
+class WishlistRenameRequest(WishlistNameRequest):
+    pass
+
+
+class WishlistItemAddRequest(BaseModel):
+    product_id: StrictInt = Field(gt=0)
+
+
+class WishlistItemMoveRequest(BaseModel):
+    target_wishlist_id: StrictInt = Field(gt=0)
+
+
+class WishlistMergeRequest(BaseModel):
+    product_ids: list[StrictInt] = Field(min_length=1, max_length=500)
+
+    @field_validator("product_ids")
+    @classmethod
+    def require_positive_product_ids(cls, values: list[int]) -> list[int]:
+        if any(product_id <= 0 for product_id in values):
+            raise ValueError("Product IDs must be positive integers.")
+        return values
+
+
+class WishlistSummaryResponse(BaseModel):
+    id: int
+    name: str
+    is_default: bool
+    item_count: int = Field(ge=0, le=500)
+    product_ids: list[int]
+    created_at: datetime
+    updated_at: datetime
+
+
+class WishlistItemResponse(BaseModel):
+    product_id: int
+    created_at: datetime
+    product: Optional[ProductResponse] = None
+    is_available: bool
+
+
+class WishlistDetailResponse(WishlistSummaryResponse):
+    items: list[WishlistItemResponse]
+    total: int = Field(ge=0, le=500)
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)
+    total_pages: int = Field(ge=1)
+
+
+class WishlistMergeResponse(BaseModel):
+    wishlist: WishlistDetailResponse
+    accepted_product_ids: list[int]
+    unavailable_product_ids: list[int]
 
 
 # -----------------------------

@@ -35,6 +35,17 @@ export const CART_ENDPOINTS = {
   itemById: (itemId: number) => `/cart/items/${itemId}`,
 } as const;
 
+export const WISHLIST_ENDPOINTS = {
+  lists: "/wishlists/",
+  list: (wishlistId: number) => `/wishlists/${wishlistId}`,
+  items: (wishlistId: number) => `/wishlists/${wishlistId}/items`,
+  item: (wishlistId: number, productId: number) =>
+    `/wishlists/${wishlistId}/items/${productId}`,
+  moveItem: (wishlistId: number, productId: number) =>
+    `/wishlists/${wishlistId}/items/${productId}/move`,
+  mergeGuest: "/wishlists/merge",
+} as const;
+
 export const ORDER_ENDPOINTS = {
   create: "/orders/",
   mine: "/orders/my",

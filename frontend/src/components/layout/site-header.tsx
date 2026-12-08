@@ -13,6 +13,7 @@ import { Container } from "@/components/ui/container";
 const customerNavigation = [
   { href: "/#top", label: "Home" },
   { href: "/products", label: "Products" },
+  { href: "/wishlist", label: "Wishlist" },
   { href: "/cart", label: "Shopping cart" },
   { href: "/about", label: "About" },
 ];
@@ -20,6 +21,7 @@ const customerNavigation = [
 const publicNavigation = [
   { href: "/#top", label: "Home" },
   { href: "/products", label: "Products" },
+  { href: "/wishlist", label: "Wishlist" },
   { href: "/about", label: "About" },
 ];
 

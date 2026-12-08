@@ -21,7 +21,7 @@ interface ProductPreferences {
   recentlyViewedIds: number[];
 }
 
-type PreferenceActionResult =
+export type PreferenceActionResult =
   | { ok: true; saved?: boolean }
   | { ok: false; message: string };
 
@@ -29,6 +29,7 @@ interface ProductPreferencesValue extends ProductPreferences {
   status: PreferenceStatus;
   error: string | null;
   toggleWishlist: (productId: number) => PreferenceActionResult;
+  removeWishlistIds: (productIds: number[]) => PreferenceActionResult;
   clearWishlist: () => PreferenceActionResult;
   recordRecentlyViewed: (productId: number) => PreferenceActionResult;
   retryLoad: () => void;
@@ -208,6 +209,28 @@ export function ProductPreferencesProvider({
     return persist({ ...preferences, wishlistIds: [] });
   }, [error, persist, preferences, status]);
 
+  const removeWishlistIds = useCallback(
+    (productIds: number[]): PreferenceActionResult => {
+      if (status !== "ready") {
+        return {
+          ok: false,
+          message: error ?? "Saved items are unavailable.",
+        };
+      }
+
+      const removals = new Set(productIds.filter(isValidProductId));
+      if (removals.size === 0) {
+        return { ok: true };
+      }
+
+      return persist({
+        ...preferences,
+        wishlistIds: preferences.wishlistIds.filter((id) => !removals.has(id)),
+      });
+    },
+    [error, persist, preferences, status],
+  );
+
   const recordRecentlyViewed = useCallback(
     (productId: number): PreferenceActionResult => {
       if (!isValidProductId(productId)) {
@@ -237,6 +260,7 @@ export function ProductPreferencesProvider({
       status,
       error,
       toggleWishlist,
+      removeWishlistIds,
       clearWishlist,
       recordRecentlyViewed,
       retryLoad: loadPreferences,
@@ -247,6 +271,7 @@ export function ProductPreferencesProvider({
       loadPreferences,
       preferences,
       recordRecentlyViewed,
+      removeWishlistIds,
       status,
       toggleWishlist,
     ],

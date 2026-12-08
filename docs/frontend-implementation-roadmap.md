@@ -27,7 +27,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 | 2. Homepage and initial discovery | **Implemented in milestone 2.** Responsive homepage sections, manual carousel, live categories/catalog, local wishlist/recent views, product cards, and loading/empty/error/retry states. | Uses live product data and avoids unsupported deals, ratings, ranking, campaign or personalization claims. |
 | 3. Advanced catalog search and browsing | **Implemented in milestone 3.** Server-side search, category/price/stock filters, sorting, URL-shareable pagination, derived category counts, accessible suggestions, and efficient product-ID resolution. | Adds public `/products/catalog` and `/products/categories`; legacy `/products` is retained unchanged. Category names remain free-form strings; no taxonomy, facets, brand or merchandising fields are introduced. |
 | 4. Product detail experience | **Implemented for the current API contract.** Server-rendered product details, accessible single-image zoom, product metadata, category-based related listings, local wishlist/recent history, and existing cart/checkout actions. | Existing product has one optional `image_url`, price, stock and free-form category. Seller profiles, galleries, variants, brands and structured categories still require API/data contracts. |
-| 5. Customer shopping continuity | Persistent wishlist and multiple lists, recently viewed, profile editing/addresses, comparison, recommendations. | Requires authenticated persistence endpoints and database models for wishlists/lists, addresses and possibly recommendation signals. Browser-only persistence must be explicitly labelled and must not imply account synchronization. |
+| 5. Customer shopping continuity | **Phase 5 implements customer-owned persistent wishlists, multiple lists, and guarded guest-to-account merge.** Recently viewed remains device-local; profile editing/addresses, comparison, and personalized recommendations remain incomplete. | The wishlist API and manual database migration are implemented. Address, comparison, and recommendation features still require their own contracts and data models. |
 | 6. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
 | 7. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
 | 8. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
@@ -165,3 +165,32 @@ The current public product endpoint returns the full catalog; it has no server-s
 - An authenticated cart/Buy Now mutation was not exercised because no test customer account is available and writing to a live customer cart would persist data. Existing cart/provider behavior is reused.
 - The current live catalog has no second listing in product 13's category, so related products are correctly omitted. Seller profile, multiple product images, variants, reviews/ratings, comparison attributes, discounts, delivery details and customer returns remain unsupported by the current contracts.
 - The project has no frontend automated test runner; production-browser checks supplement the lint, type-check, build and backend suite.
+
+## Milestone 5 delivered: persistent customer wishlists
+
+### Files created
+
+- Backend: `backend/app/routes/wishlists.py`, `backend/app/services/wishlist_service.py`, `backend/migrations/2026_12_08_add_customer_wishlists.sql`, `backend/migrations/rollback_2026_12_08_add_customer_wishlists.sql`, `backend/tests/test_wishlists.py`, `backend/tests/test_wishlist_routes.py`
+- Frontend: `frontend/src/components/products/wishlist-provider.tsx`, `frontend/src/lib/api/wishlists.ts`, `frontend/src/types/wishlist.ts`
+
+### Files modified
+
+- Backend: `backend/app/main.py`, `backend/app/models.py`, `backend/app/schemas.py`, `backend/app/services/__init__.py`
+- Frontend: `frontend/src/app/layout.tsx`, `frontend/src/components/layout/site-header.tsx`, `frontend/src/components/products/product-preferences-provider.tsx`, `frontend/src/components/products/product-wishlist-button.tsx`, `frontend/src/components/products/wishlist-page-content.tsx`, `frontend/src/lib/api/endpoints.ts`
+- Documentation: this roadmap, the API contract matrix, and the feature status.
+
+### Implementation and API boundaries
+
+- Added customer-only, ownership-checked APIs for listing, creating, renaming, deleting, reading, and updating wishlist lists/items, plus guest-ID merge. Product details are returned only while the listing is publicly eligible; unavailable saved IDs remain visible as unavailable without leaking product details.
+- Added SQLAlchemy models and an additive PostgreSQL migration for `wishlists` and `wishlist_items`. Application startup deliberately excludes these tables from `create_all`; deployment must apply the forward migration explicitly. The rollback migration drops only these two tables.
+- The frontend now uses a typed authenticated API wrapper and customer-scoped provider. It supports multiple lists and item actions while retaining guest-only behavior when signed out. A pending guest merge is tagged with the customer ID, retried after failure, and cleared only after server confirmation; a different signed-in customer cannot submit that pending merge.
+- Existing recently viewed IDs remain device-local and are preserved while wishlist state is reconciled. The UI distinguishes account-synced wishlists from device-only items and reports unavailable items and API failures without fake success.
+- The API enforces customer role, active account, ownership, unique case-insensitive list names, one default list, up to 20 lists, up to 500 items per list, and bounded pagination. See the [API contract matrix](./frontend-api-contract-matrix.md) for routes and response details.
+
+### Verification and deployment requirements
+
+- Backend suite: 78 tests passed, including service behavior, constraints, route authorization, schema validation, and OpenAPI contracts.
+- Frontend `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass.
+- Browser smoke checks verified guest rendering, failed-sync retention/retry, successful account sync, account-switch protection, list creation/renaming/copy/move/removal, no page errors, one shared header/footer, and no horizontal overflow at 360px. These checks used a temporary mock API and did not modify a real account or database.
+- The database migration has **not** been applied to a real database. Apply `backend/migrations/2026_12_08_add_customer_wishlists.sql` during deployment before enabling the wishlist endpoints; keep the rollback script available for the deployment recovery plan.
+- Recently viewed synchronization, product comparison, address book, and recommendations remain outside this milestone and need separate API/data contracts.
