@@ -24,7 +24,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 | Phase | Scope | Dependencies / exit criteria |
 |---|---|---|
 | 1. Shared app frame and design system | Global responsive shell, navigation, footer, tokens, skip link and shared primitives. **Implemented in this milestone.** | Keep existing auth/cart/order providers and all route behavior; verify lint and production build. |
-| 2. Catalog discovery | Search, category/price/availability filters, sort, pagination, URL-state preservation and loading/empty/error states. | Current `/products` returns all rows without query parameters. For large catalogs, agree and document a paginated/filterable API contract before adding backend support; do not silently assume query semantics. |
+| 2. Catalog discovery | **Implemented in this milestone.** Responsive homepage sections, manual carousel, live categories/catalog, client-side search/category/sort/pagination, device-local wishlist/recent views, product-card improvements, and loading/empty/error/retry states. | Uses the existing public `/products` and `/products/{product_id}` contracts only. Query, category, sort and pagination are client-side over the full catalog. Define a server-side discovery contract before scaling. |
 | 3. Product detail and seller context | Expand product detail/gallery and seller context; add variants only after defining product/variant data contracts. | Existing product has a single optional `image_url`, price, stock and free-form category. Requires model/schema/API work for galleries, variants, brands and structured categories. |
 | 4. Customer shopping continuity | Persistent wishlist and multiple lists, recently viewed, profile editing/addresses, comparison, recommendations. | Requires authenticated persistence endpoints and database models for wishlists/lists, addresses and possibly recommendation signals. Browser-only persistence must be explicitly labelled and must not imply account synchronization. |
 | 5. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
@@ -57,3 +57,44 @@ The current public product endpoint returns the full catalog; it has no server-s
 - Added a keyboard-visible skip link, focus ring token, responsive shared header and a footer with current destinations only.
 - Removed route-level duplicate header/footer rendering without changing each page's existing main content or provider composition.
 - No new backend endpoint or database change was required.
+
+## Milestone 2 delivered: homepage and product discovery
+
+### Files created
+
+- `frontend/src/app/wishlist/page.tsx`
+- `frontend/src/components/home/homepage-experience.tsx`
+- `frontend/src/components/home/homepage-hero.tsx`
+- `frontend/src/components/home/product-section.tsx`
+- `frontend/src/components/products/product-grid.tsx`
+- `frontend/src/components/products/product-preferences-provider.tsx`
+- `frontend/src/components/products/product-wishlist-button.tsx`
+- `frontend/src/components/products/wishlist-page-content.tsx`
+
+### Files modified
+
+- `frontend/src/app/layout.tsx` (keeps the existing shared shell; adds the product-preferences provider)
+- `frontend/src/app/page.tsx`
+- `frontend/src/app/products/page.tsx`
+- `frontend/src/components/products/product-card.tsx`
+- `frontend/src/components/products/product-catalog.tsx`
+- `frontend/src/components/products/product-details.tsx`
+- `frontend/src/components/products/product-image.tsx`
+- This roadmap, the API contract matrix, and the feature status.
+
+### Implementation and reuse
+
+- The homepage uses a manual, keyboard-operable hero carousel; dynamic categories; real catalog highlights; conditional fashion/electronics collections; non-personalized discovery; device-local recently viewed products; seller-registration/catalog banners; and trust statements limited to verified platform behavior.
+- The reusable product card shows current API price and stock, optional image with fallback/loading treatment, product detail links, existing add-to-cart behavior, and a working device-local wishlist action. The existing header, footer, root layout, skip link, focus styles, API client, image component, and UI primitives remain shared rather than duplicated.
+- Catalog search, category filtering, sorting and pagination operate client-side over the existing full catalog response. Category/search links seed the catalog via `category` and `q` query values.
+- Wishlist and browsing history persist only product IDs in browser local storage. They are explicitly not account-synchronized. Storage and catalog errors are surfaced with retry affordances where applicable.
+- `/products` and `/products/{product_id}` are the only catalog endpoints consumed. No backend route or database change was introduced.
+- Original prices, discounts, ratings, sales rank, new-arrival dates, campaigns, personalized recommendations, delivery guarantees and customer return promises are not available in the verified contracts. The homepage avoids presenting unsupported deals, ratings, rankings or personalization. See the [API contract matrix](./frontend-api-contract-matrix.md).
+
+### Verification and remaining issues
+
+- `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass.
+- Production-browser smoke checks confirmed one shared header, one footer, one main landmark, carousel arrow-key and pointer navigation, the wishlist empty state, and no horizontal overflow at a 360 CSS-pixel viewport. Catalog loading/error/retry states render.
+- The local backend at `127.0.0.1:8000` is unavailable, so live catalog integration, real product-card navigation, and product-image loading could not be exercised. The browser displayed the intended catalog connection error; no product data was fabricated for the check.
+- There is no frontend automated component/browser test runner in the project.
+- Client-side discovery will need a server-side query/pagination contract before use with a large catalog.

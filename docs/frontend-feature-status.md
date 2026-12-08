@@ -9,15 +9,15 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | Area | Status | Current implementation / gap |
 |---|---|---|
 | Responsive site frame | Implemented | Shared header/footer, responsive navigation and design tokens; see Phase 1 milestone. |
-| Home and brand/about | Partial | Homepage and About page exist. Homepage loads real catalog items and exposes API loading/error/empty states. No campaigns or merchandising service. |
-| Catalog | Partial | Loads public products and renders product cards. Missing search, filters, sorting, pagination and URL-synchronized discovery. Backend only returns the full list. |
-| Product detail | Partial | Fetches one product, displays one optional image, price, category, stock and description, and supports quantity/add-to-cart. No gallery, variants, seller storefront, compare, reviews or ratings. |
+| Home and brand/about | Partial | Phase 2 adds an accessible manual hero carousel, live category links, catalog highlights, conditional fashion/electronics groups, non-personalized discovery, device-local recently viewed items, marketplace banners and verified-truth trust copy. API loading/retry/error/empty states are included. Deals, trends, bestsellers, new arrivals and campaigns are not asserted because their supporting data/services do not exist. |
+| Catalog | Partial | Phase 2 adds client-side search, category filter, sort, pagination, URL-seeded `q`/`category`, retry/error/empty states and responsive cards over the public `GET /products` response. The backend returns the full list without discovery parameters; server-side filtering and pagination remain a scale/API gap. |
+| Product detail | Partial | Fetches one product, displays one optional image, price, category, stock and description, supports quantity/add-to-cart, device-local wishlist and recently viewed tracking. No gallery, variants, seller storefront, compare, reviews or ratings. |
 | Cart | Implemented | Authenticated server cart; add/update/remove/clear, stock-aware controls, error/retry and empty states. |
 | Checkout and payment | Partial | Shipping address and order creation, order detail and Razorpay test checkout/verification are integrated. No saved addresses, delivery choices, taxes, promotions or webhook/reconciliation flow. |
 | Authentication/account | Partial | Customer/vendor registration, login and verified `/auth/me` session; basic customer account view. No profile editing, password reset, refresh, server logout, or address book. Access token is stored in `sessionStorage` (XSS exposure risk). |
 | Orders | Partial | History, detail, pending-order cancellation, retry/reorder flows exist. No shipment tracking, delivery estimates or vendor fulfillment visibility. |
 | Returns/refunds | Not implemented in UI | Backend provides customer refund listing and admin full-refund operations, but no customer return/request flow or admin refund screens. |
-| Wishlist / recently viewed / compare | Not implemented | No frontend UI, API or persistence model. |
+| Wishlist / recently viewed / compare | Partial | Phase 2 provides a device-local wishlist and recently viewed IDs, with explicit no-account-sync messaging and live-catalog resolution. No server API, account synchronization, multiple lists, or product comparison. |
 | Coupons / offers / notifications / recommendations | Not implemented | No UI or corresponding backend contract. |
 | Accessibility/mobile | Partial | Semantic labels, focus styles, keyboard-operable controls and responsive layouts exist; no automated accessibility suite or full cross-device audit is configured. |
 
@@ -48,8 +48,8 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 
 ## Architecture, dependencies and testing
 
-- Frontend: Next.js App Router, React, TypeScript, Tailwind CSS v4; shared typed API client; no additional runtime dependencies required by Phase 1.
+- Frontend: Next.js App Router, React, TypeScript, Tailwind CSS v4; shared typed API client; Phase 2 adds no runtime dependencies.
 - Backend: FastAPI, Pydantic, SQLAlchemy and PostgreSQL; Razorpay payments; Cloudinary product image storage.
-- API truth and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
+- API truth, Phase 2 data limits and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
 - Implementation order, dependencies, risks and testing approach: [frontend-implementation-roadmap.md](./frontend-implementation-roadmap.md).
-- Existing backend test coverage is focused on product image handling/cleanup and refund service. Frontend has `npm run lint` and `npm run build`; no frontend automated test runner was present at audit time.
+- Existing backend test coverage is focused on product image handling/cleanup and refund service. Frontend has lint, TypeScript and build checks; no frontend automated test runner was present at audit time.

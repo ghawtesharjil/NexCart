@@ -19,6 +19,7 @@ export function ProductImage({
   unoptimized = false,
 }: ProductImageProps) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
   const visibleImageUrl =
     imageUrl && imageUrl !== failedImageUrl ? imageUrl : null;
 
@@ -27,15 +28,26 @@ export function ProductImage({
       className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-soft via-white to-[#e0eee4] ${className}`}
     >
       {visibleImageUrl ? (
-        <Image
-          alt={alt}
-          className="object-cover"
-          fill
-          onError={() => setFailedImageUrl(visibleImageUrl)}
-          sizes={sizes}
-          src={visibleImageUrl}
-          unoptimized={unoptimized}
-        />
+        <>
+          {loadedImageUrl !== visibleImageUrl ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 animate-pulse bg-soft"
+            />
+          ) : null}
+          <Image
+            alt={alt}
+            className={`object-cover transition-opacity duration-200 ${
+              loadedImageUrl === visibleImageUrl ? "opacity-100" : "opacity-0"
+            }`}
+            fill
+            onError={() => setFailedImageUrl(visibleImageUrl)}
+            onLoad={() => setLoadedImageUrl(visibleImageUrl)}
+            sizes={sizes}
+            src={visibleImageUrl}
+            unoptimized={unoptimized}
+          />
+        </>
       ) : (
         <>
           <span className="absolute -left-8 -top-8 h-32 w-32 rounded-full border-[18px] border-white/60" />

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AddToCartButton } from "@/components/cart/add-to-cart-button";
 import { ProductImage } from "@/components/products/product-image";
+import { ProductWishlistButton } from "@/components/products/product-wishlist-button";
+import { useProductPreferences } from "@/components/products/product-preferences-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -41,6 +43,11 @@ function ProductNotFound() {
 }
 
 export function ProductDetails({ productId }: { productId: string }) {
+  const {
+    error: preferencesError,
+    recordRecentlyViewed,
+    status: preferencesStatus,
+  } = useProductPreferences();
   const parsedId = /^[1-9]\d*$/.test(productId) ? Number(productId) : NaN;
   const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
   const [quantitySelection, setQuantitySelection] = useState({
@@ -82,6 +89,16 @@ export function ProductDetails({ productId }: { productId: string }) {
 
     return () => controller.abort();
   }, [isValidId, parsedId, productId]);
+
+  useEffect(() => {
+    if (
+      state.status === "loaded" &&
+      state.productId === productId &&
+      preferencesStatus === "ready"
+    ) {
+      recordRecentlyViewed(state.product.id);
+    }
+  }, [preferencesStatus, productId, recordRecentlyViewed, state]);
 
   if (!isValidId) {
     return <ProductNotFound />;
@@ -146,15 +163,26 @@ export function ProductDetails({ productId }: { productId: string }) {
         <p className="mt-5 text-2xl font-semibold text-foreground">
           {formatProductPrice(product.price)}
         </p>
-        <p
-          className={`mt-3 text-sm font-medium ${
-            product.stock > 0 ? "text-brand" : "text-muted"
-          }`}
-        >
-          {product.stock > 0
-            ? `In stock · ${product.stock} available`
-            : "Out of stock"}
-        </p>
+        {preferencesError ? (
+          <p className="mt-3 text-sm text-red-700" role="alert">
+            {preferencesError}
+          </p>
+        ) : null}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p
+            className={`text-sm font-medium ${
+              product.stock > 0 ? "text-brand" : "text-muted"
+            }`}
+          >
+            {product.stock > 0
+              ? `In stock · ${product.stock} available`
+              : "Out of stock"}
+          </p>
+          <ProductWishlistButton
+            productId={product.id}
+            productName={product.name}
+          />
+        </div>
         {product.description?.trim() ? (
           <p className="mt-6 whitespace-pre-line leading-7 text-muted">
             {product.description}

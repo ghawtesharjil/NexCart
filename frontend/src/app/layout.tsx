@@ -5,6 +5,7 @@ import { CartProvider } from "@/components/cart/cart-provider";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { OrderSessionProvider } from "@/components/orders/order-session-provider";
+import { ProductPreferencesProvider } from "@/components/products/product-preferences-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,21 +34,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AuthProvider>
           <OrderSessionProvider>
             <CartProvider>
-              <a
-                className="sr-only z-50 rounded-lg bg-surface px-4 py-3 font-semibold text-foreground shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
-                href="#main-content"
-              >
-                Skip to content
-              </a>
-              <SiteHeader />
-              <div
-                id="main-content"
-                className="flex flex-1 flex-col"
-                tabIndex={-1}
-              >
-                {children}
-              </div>
-              <SiteFooter />
+              <ProductPreferencesProvider>
+                <a
+                  className="sr-only z-50 rounded-lg bg-surface px-4 py-3 font-semibold text-foreground shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
+                  href="#main-content"
+                >
+                  Skip to content
+                </a>
+                <SiteHeader />
+                <div
+                  id="main-content"
+                  className="flex flex-1 flex-col"
+                  tabIndex={-1}
+                >
+                  {children}
+                </div>
+                <SiteFooter />
+              </ProductPreferencesProvider>
             </CartProvider>
           </OrderSessionProvider>
         </AuthProvider>

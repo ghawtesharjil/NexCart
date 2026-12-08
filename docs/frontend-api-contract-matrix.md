@@ -76,3 +76,13 @@
 - `backend/app/main.py` currently permits localhost CORS origins only. Production origins need explicit configuration.
 
 Do not call an absent route from the frontend or present local-only state as synchronized account data. Propose a backend/API/database change before implementing a feature that requires persistence or server-authoritative decisions.
+
+## Phase 2 homepage and discovery integration
+
+The homepage, catalog, product cards, product detail, and device-local wishlist use the existing typed frontend API wrappers for `GET /products` and `GET /products/{product_id}`. Public product fields consumed by discovery are `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `image_url`. The API client uses the environment-configured `NEXT_PUBLIC_API_BASE_URL`; these public reads do not require authentication.
+
+Catalog search, category selection, sorting, and pagination currently run in the browser over the full `GET /products` response. The query string supports the frontend's `q` and `category` navigation state, but those values are not sent as backend query parameters. This is a bounded implementation for the current API contract, not a scalable substitute for server-side discovery.
+
+The following requested merchandising data is not present in the product schema or an API: original/list price and discount, ratings/reviews, sales/ranking signals, product creation dates, promotional campaigns, personalized recommendations, and structured category imagery. Accordingly, the homepage displays live catalog prices and stock only; it does not label products as deals, trending, bestsellers, new arrivals, or personalized recommendations. Its general discovery section is explicitly non-personalized.
+
+Wishlist and recently viewed state store product IDs only in this browser's local storage. There is no wishlist or recently viewed API/database model, account synchronization, or multiple-list contract. The UI identifies this limitation and resolves saved IDs against the current public catalog. No backend route was added or inferred for Phase 2.

@@ -1,0 +1,480 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { HomepageHero } from "@/components/home/homepage-hero";
+import { ProductSection } from "@/components/home/product-section";
+import { useProductPreferences } from "@/components/products/product-preferences-provider";
+import { Button } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { Input } from "@/components/ui/input";
+import {
+  getProductApiErrorMessage,
+  getProducts,
+} from "@/lib/api/products";
+import type { ProductResponse } from "@/types/product";
+
+type CatalogState =
+  | { status: "loading" }
+  | { status: "loaded"; products: ProductResponse[] }
+  | { status: "error"; message: string };
+
+interface CategorySummary {
+  name: string;
+  count: number;
+}
+
+const EMPTY_PRODUCTS: ProductResponse[] = [];
+
+function getCategorySummaries(products: ProductResponse[]): CategorySummary[] {
+  const counts = new Map<string, number>();
+  for (const product of products) {
+    const category = product.category.trim();
+    if (category) {
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+    }
+  }
+
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function CategoryTile({
+  category,
+  index,
+}: {
+  category: CategorySummary;
+  index: number;
+}) {
+  const tileTone = [
+    "bg-soft text-brand",
+    "bg-[#f1f2e8] text-[#53613d]",
+    "bg-[#eaf0f4] text-[#3d6170]",
+    "bg-[#f5eee7] text-[#805c3d]",
+  ][index % 4];
+
+  return (
+    <Link
+      href={`/products?category=${encodeURIComponent(category.name)}`}
+      className="group flex min-h-36 flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md sm:min-h-40 sm:p-5"
+    >
+      <span
+        aria-hidden="true"
+        className={`flex h-11 w-11 items-center justify-center rounded-2xl ${tileTone}`}
+      >
+        <svg
+          aria-hidden="true"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+          viewBox="0 0 24 24"
+        >
+          <path d="M3.5 10.1V4.5h5.6l11.4 11.4-4.6 4.6-12.4-12.4Z" />
+          <circle cx="7.1" cy="7.1" r=".65" fill="currentColor" />
+        </svg>
+      </span>
+      <span>
+        <span className="block font-semibold text-foreground transition group-hover:text-brand">
+          {category.name}
+        </span>
+        <span className="mt-1 block text-xs text-muted">
+          {category.count} {category.count === 1 ? "product" : "products"}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function TrustHighlights() {
+  const highlights = [
+    {
+      title: "Payments are verified",
+      description:
+        "NexCart confirms payment status with Razorpay before marking an order paid.",
+      icon: "✓",
+    },
+    {
+      title: "Active sellers",
+      description:
+        "The public catalog includes listings from active, approved vendor accounts.",
+      icon: "N",
+    },
+    {
+      title: "Availability is checked",
+      description:
+        "The order service checks current stock when an order is placed.",
+      icon: "↗",
+    },
+  ];
+
+  return (
+    <section className="border-y border-border bg-white py-12 sm:py-16">
+      <Container>
+        <div className="mb-8 max-w-2xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.15em] text-brand">
+            A marketplace built with care
+          </p>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Clear details. Verified steps.
+          </h2>
+        </div>
+        <ul className="grid gap-4 md:grid-cols-3">
+          {highlights.map((highlight) => (
+            <li
+              key={highlight.title}
+              className="rounded-2xl border border-border bg-background p-5 sm:p-6"
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-soft font-semibold text-brand"
+              >
+                {highlight.icon}
+              </span>
+              <h3 className="mt-4 font-semibold text-foreground">
+                {highlight.title}
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                {highlight.description}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </Container>
+    </section>
+  );
+}
+
+function MarketplaceBanners() {
+  return (
+    <section aria-label="Explore NexCart" className="py-12 sm:py-16">
+      <Container className="grid gap-4 md:grid-cols-2">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-soft p-6 sm:p-8">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand">
+              For curious shoppers
+            </p>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
+              Find a new everyday favourite.
+            </h2>
+            <p className="mt-2 max-w-md text-sm leading-6 text-muted">
+              Browse real listings from active NexCart sellers.
+            </p>
+          </div>
+          <Link
+            href="/products"
+            className="inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+          >
+            Browse products
+            <span aria-hidden="true" className="ml-2">
+              →
+            </span>
+          </Link>
+        </div>
+        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-[#14251e] p-6 text-white sm:p-8">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#9bd4ad]">
+              For independent sellers
+            </p>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight">
+              Bring your products to NexCart.
+            </h2>
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/70">
+              Create a vendor account and submit your profile for review.
+            </p>
+          </div>
+          <Link
+            href="/register"
+            className="inline-flex min-h-11 items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#14251e] transition hover:bg-[#e8f3ec]"
+          >
+            Get started
+            <span aria-hidden="true" className="ml-2">
+              →
+            </span>
+          </Link>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+export function HomepageExperience() {
+  const [catalog, setCatalog] = useState<CatalogState>({ status: "loading" });
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const {
+    error: preferencesError,
+    recentlyViewedIds,
+    status: preferencesStatus,
+  } = useProductPreferences();
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void getProducts(controller.signal)
+      .then((products) => {
+        setCatalog({ status: "loaded", products });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setCatalog({
+            status: "error",
+            message: getProductApiErrorMessage(error),
+          });
+        }
+      });
+
+    return () => controller.abort();
+  }, [reloadVersion]);
+
+  const products =
+    catalog.status === "loaded" ? catalog.products : EMPTY_PRODUCTS;
+  const categories = useMemo(() => getCategorySummaries(products), [products]);
+  const productsById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products],
+  );
+  const recentlyViewedProducts =
+    preferencesStatus === "ready"
+      ? recentlyViewedIds
+          .map((id) => productsById.get(id))
+          .filter((product): product is ProductResponse => product !== undefined)
+      : [];
+  const fashionCategories = categories.filter((category) =>
+    /fashion|apparel|clothing|lifestyle|beauty/i.test(category.name),
+  );
+  const electronicsCategories = categories.filter((category) =>
+    /electronics?/i.test(category.name),
+  );
+  const fashionCategoryNames = new Set(
+    fashionCategories.map((category) => category.name),
+  );
+  const electronicsCategoryNames = new Set(
+    electronicsCategories.map((category) => category.name),
+  );
+  const fashionProducts = products.filter((product) =>
+    fashionCategoryNames.has(product.category.trim()),
+  );
+  const electronicsProducts = products.filter((product) =>
+    electronicsCategoryNames.has(product.category.trim()),
+  );
+
+  return (
+    <>
+      <HomepageHero featuredProduct={products[0]} />
+
+      {preferencesError ? (
+        <Container>
+          <p className="py-3 text-sm text-red-700" role="alert">
+            {preferencesError}
+          </p>
+        </Container>
+      ) : null}
+
+      <section
+        aria-label="Search NexCart products"
+        className="border-b border-border bg-surface py-5 sm:py-6"
+      >
+        <Container>
+          <div className="mx-auto max-w-3xl">
+            <form
+              action="/products"
+              className="flex items-end gap-3"
+              method="get"
+            >
+              <div className="min-w-0 flex-1">
+                <Input
+                  autoComplete="off"
+                  id="home-product-search"
+                  label="Search products"
+                  name="q"
+                  placeholder="What are you looking for?"
+                  type="search"
+                />
+              </div>
+              <Button className="shrink-0" type="submit">
+                Search
+              </Button>
+            </form>
+            <Link
+              className="mt-3 inline-flex text-sm font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              href="/wishlist"
+            >
+              View saved items
+            </Link>
+          </div>
+        </Container>
+      </section>
+
+      <section
+        aria-labelledby="category-heading"
+        className="py-12 sm:py-16"
+        id="shop-by-category"
+      >
+        <Container>
+          <div className="mb-6">
+            <p className="text-sm font-semibold uppercase tracking-[0.15em] text-brand">
+              Start with a category
+            </p>
+            <h2
+              className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+              id="category-heading"
+            >
+              Shop by category
+            </h2>
+          </div>
+          {catalog.status === "loading" ? (
+            <div
+              aria-busy="true"
+              aria-label="Loading product categories"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6"
+            >
+              {Array.from({ length: 6 }, (_, index) => (
+                <div
+                  aria-hidden="true"
+                  className="h-36 animate-pulse rounded-2xl bg-soft sm:h-40"
+                  key={index}
+                />
+              ))}
+            </div>
+          ) : catalog.status === "loaded" && categories.length > 0 ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {categories.slice(0, 12).map((category, index) => (
+                <li key={category.name}>
+                  <CategoryTile category={category} index={index} />
+                </li>
+              ))}
+            </ul>
+          ) : catalog.status === "loaded" ? (
+            <EmptyState
+              title="Categories are on the way"
+              description="Categories will appear here when approved sellers add products to the catalog."
+            />
+          ) : (
+            <p className="text-sm text-muted">
+              Categories are unavailable until the catalog can be loaded.
+            </p>
+          )}
+        </Container>
+      </section>
+
+      <div className="border-y border-border bg-[#fbfcfa]">
+        <Container>
+          {catalog.status === "loading" ? (
+            <div className="grid gap-6">
+              <div className="h-8 w-56 animate-pulse rounded-lg bg-soft" />
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <div
+                    aria-hidden="true"
+                    className="aspect-[4/5] animate-pulse rounded-2xl bg-soft"
+                    key={index}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : catalog.status === "error" ? (
+            <div className="grid gap-4">
+              <ErrorState
+                title="The live catalog could not be loaded"
+                message={catalog.message}
+              />
+              <Button
+                className="justify-self-start"
+                onClick={() => {
+                  setCatalog({ status: "loading" });
+                  setReloadVersion((version) => version + 1);
+                }}
+                variant="outline"
+              >
+                Retry catalog
+              </Button>
+            </div>
+          ) : catalog.products.length === 0 ? (
+            <EmptyState
+              title="No products available yet"
+              description="Products from active, approved NexCart sellers will appear here."
+            />
+          ) : (
+            <>
+              <ProductSection
+                actionLabel="View full catalog"
+                description="Current seller-listed prices and availability. The catalog does not provide sale prices or discount data."
+                id="catalog-highlights"
+                products={catalog.products.slice(0, 4)}
+                title="Explore the live catalog"
+              />
+            </>
+          )}
+        </Container>
+      </div>
+
+      {catalog.status === "loaded" && catalog.products.length > 0 ? (
+        <>
+          {fashionProducts.length > 0 ? (
+            <div className="border-b border-border">
+              <Container>
+                <ProductSection
+                  actionHref={`/products?category=${encodeURIComponent(
+                    fashionCategories[0].name,
+                  )}`}
+                  actionLabel={`Explore ${fashionCategories[0].name}`}
+                  description="A selection of live listings in fashion, apparel and lifestyle categories."
+                  products={fashionProducts.slice(0, 4)}
+                  title="Fashion & lifestyle"
+                />
+              </Container>
+            </div>
+          ) : null}
+
+          {electronicsProducts.length > 0 ? (
+            <div className="border-b border-border">
+              <Container>
+                <ProductSection
+                  actionHref={`/products?category=${encodeURIComponent(
+                    electronicsCategories[0].name,
+                  )}`}
+                  actionLabel={`Explore ${electronicsCategories[0].name}`}
+                  description="Products from matching electronics categories in the current catalog."
+                  products={electronicsProducts.slice(0, 4)}
+                  title="Electronics"
+                />
+              </Container>
+            </div>
+          ) : null}
+
+          {catalog.products.length > 4 ? (
+            <Container>
+              <ProductSection
+                description="More products from the catalog, shown in API order. This list is not personalized."
+                products={catalog.products.slice(4, 8)}
+                title="More to explore"
+              />
+            </Container>
+          ) : null}
+
+          {recentlyViewedProducts.length > 0 ? (
+            <div className="border-y border-border bg-white">
+              <Container>
+                <ProductSection
+                  actionHref="/products"
+                  actionLabel="Continue browsing"
+                  description="Recently viewed on this device. Product IDs only are stored locally; nothing is synchronized to your account."
+                  products={recentlyViewedProducts.slice(0, 4)}
+                  title="Recently viewed"
+                />
+              </Container>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      <MarketplaceBanners />
+      <TrustHighlights />
+    </>
+  );
+}
