@@ -14,7 +14,8 @@ export interface ProductUpdate {
   category?: string | null;
 }
 
-export interface ProductResponse extends ProductCreate {
+export interface ProductResponse extends Omit<ProductCreate, "price"> {
+  price: number | string;
   id: number;
   vendor_id: number | null;
   stock: number;

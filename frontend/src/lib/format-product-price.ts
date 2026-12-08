@@ -5,6 +5,17 @@ const priceFormatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
 });
 
-export function formatProductPrice(price: number): string {
-  return priceFormatter.format(price);
+export function formatProductPrice(price: number | string): string {
+  const parsedPrice =
+    typeof price === "number"
+      ? price
+      : /^\d+(?:\.\d+)?$/.test(price.trim())
+        ? Number(price)
+        : NaN;
+
+  if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    throw new TypeError("The product service returned an invalid price.");
+  }
+
+  return priceFormatter.format(parsedPrice);
 }

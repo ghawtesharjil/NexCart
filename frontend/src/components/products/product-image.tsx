@@ -7,6 +7,7 @@ interface ProductImageProps {
   imageUrl: string | null | undefined;
   alt: string;
   className?: string;
+  fit?: "cover" | "contain";
   sizes?: string;
   unoptimized?: boolean;
 }
@@ -15,6 +16,7 @@ export function ProductImage({
   imageUrl,
   alt,
   className = "",
+  fit = "cover",
   sizes = "100vw",
   unoptimized = false,
 }: ProductImageProps) {
@@ -37,7 +39,9 @@ export function ProductImage({
           ) : null}
           <Image
             alt={alt}
-            className={`object-cover transition-opacity duration-200 ${
+            className={`${
+              fit === "contain" ? "object-contain" : "object-cover"
+            } transition-opacity duration-200 ${
               loadedImageUrl === visibleImageUrl ? "opacity-100" : "opacity-0"
             }`}
             fill
@@ -49,7 +53,11 @@ export function ProductImage({
           />
         </>
       ) : (
-        <>
+        <div
+          aria-label={alt ? `${alt} image unavailable` : "Product image unavailable"}
+          className="absolute inset-0"
+          role="img"
+        >
           <span className="absolute -left-8 -top-8 h-32 w-32 rounded-full border-[18px] border-white/60" />
           <span className="absolute -bottom-12 -right-8 h-40 w-40 rounded-full bg-[#d6eadc]/70" />
           <svg
@@ -67,7 +75,7 @@ export function ProductImage({
             <path d="m12 22 20 11 20-11M32 33v21" strokeLinejoin="round" />
             <path d="m22 17 20 11" strokeLinecap="round" />
           </svg>
-        </>
+        </div>
       )}
     </div>
   );

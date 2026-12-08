@@ -16,6 +16,17 @@ function isSafeIntegerAtLeast(value: unknown, minimum: number): value is number 
   return Number.isSafeInteger(value) && (value as number) >= minimum;
 }
 
+function isValidProductPrice(value: unknown): value is number | string {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value > 0;
+  }
+  if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value.trim())) {
+    return false;
+  }
+  const price = Number(value);
+  return Number.isFinite(price) && price > 0;
+}
+
 function isProductResponse(value: unknown): value is ProductResponse {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -28,9 +39,7 @@ function isProductResponse(value: unknown): value is ProductResponse {
     (product.description === undefined ||
       product.description === null ||
       typeof product.description === "string") &&
-    typeof product.price === "number" &&
-    Number.isFinite(product.price) &&
-    product.price > 0 &&
+    isValidProductPrice(product.price) &&
     isSafeIntegerAtLeast(product.stock, 0) &&
     typeof product.category === "string" &&
     (typeof product.vendor_id === "number" || product.vendor_id === null) &&

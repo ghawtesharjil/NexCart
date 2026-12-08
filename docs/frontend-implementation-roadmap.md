@@ -26,7 +26,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 | 1. Shared app frame and design system | Global responsive shell, navigation, footer, tokens, skip link and shared primitives. **Implemented in this milestone.** | Keep existing auth/cart/order providers and all route behavior; verify lint and production build. |
 | 2. Homepage and initial discovery | **Implemented in milestone 2.** Responsive homepage sections, manual carousel, live categories/catalog, local wishlist/recent views, product cards, and loading/empty/error/retry states. | Uses live product data and avoids unsupported deals, ratings, ranking, campaign or personalization claims. |
 | 3. Advanced catalog search and browsing | **Implemented in milestone 3.** Server-side search, category/price/stock filters, sorting, URL-shareable pagination, derived category counts, accessible suggestions, and efficient product-ID resolution. | Adds public `/products/catalog` and `/products/categories`; legacy `/products` is retained unchanged. Category names remain free-form strings; no taxonomy, facets, brand or merchandising fields are introduced. |
-| 4. Product detail and seller context | Expand product detail/gallery and seller context; add variants only after defining product/variant data contracts. | Existing product has a single optional `image_url`, price, stock and free-form category. Requires model/schema/API work for galleries, variants, brands and structured categories. |
+| 4. Product detail experience | **Implemented for the current API contract.** Server-rendered product details, accessible single-image zoom, product metadata, category-based related listings, local wishlist/recent history, and existing cart/checkout actions. | Existing product has one optional `image_url`, price, stock and free-form category. Seller profiles, galleries, variants, brands and structured categories still require API/data contracts. |
 | 5. Customer shopping continuity | Persistent wishlist and multiple lists, recently viewed, profile editing/addresses, comparison, recommendations. | Requires authenticated persistence endpoints and database models for wishlists/lists, addresses and possibly recommendation signals. Browser-only persistence must be explicitly labelled and must not imply account synchronization. |
 | 6. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
 | 7. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
@@ -124,3 +124,44 @@ The current public product endpoint returns the full catalog; it has no server-s
 - `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass.
 - Live `/products/catalog` and `/products/categories` checks returned the documented contracts, including literal percent search. Browser smoke checks confirmed the shared header/footer render once, category and product navigation, keyboard/pointer search suggestions, mobile filter open/Escape close, zero page errors, and no horizontal overflow at a 360px viewport.
 - Missing data/contracts remain as documented: managed taxonomy/facets, ratings/reviews, original prices/discounts, brand/variant data, recommendations, and server-persisted wishlist or browsing history.
+
+## Milestone 4 delivered: product detail experience
+
+### Files created
+
+- `frontend/src/lib/product-detail-page-data.ts`
+- `frontend/src/app/products/[productId]/not-found.tsx`
+- `frontend/src/components/products/product-image-gallery.tsx`
+- `frontend/src/components/products/related-products.tsx`
+
+### Files modified
+
+- `frontend/src/app/products/[productId]/page.tsx`
+- `frontend/src/components/cart/add-to-cart-button.tsx`
+- `frontend/src/components/products/product-details.tsx`
+- `frontend/src/components/products/product-image.tsx`
+- `frontend/src/lib/api/products.ts`
+- `frontend/src/lib/format-product-price.ts`
+- `frontend/src/types/product.ts`
+- `frontend/src/app/layout.tsx` (disables font preloading to prevent observed unused-preload warnings)
+- This roadmap, the API contract matrix, and the feature status.
+
+### Implementation and API boundaries
+
+- The route fetches the public product contract once per request and renders the actual name, description, price, category, stock, nullable image, and seller eligibility context. Product metadata and JSON-LD contain only fields supported by this contract; canonical/absolute URLs are emitted only when `NEXT_PUBLIC_SITE_URL` is configured.
+- The gallery provides an image fallback, accessible enlarged-image dialog, Escape/close-button behavior, and focus restoration. The current schema contains one image, so multiple-image thumbnails are not presented as available.
+- Category matches use `GET /products/catalog`; the current product is excluded and no personalized ranking is claimed. Empty related results are omitted.
+- Wishlist and recently viewed behavior reuse the existing device-local product preferences, storing product IDs only. They are not account-synchronized.
+- Add to cart uses the existing authenticated cart mutation. Buy now navigates to the existing checkout only after that mutation succeeds. No cart, order, payment or backend route was changed.
+- The public product response includes a `vendor_id` but no public seller profile/name; the UI identifies the listing as coming from an active, approved seller without exposing the ID.
+- Missing product data renders the custom not-found UI. Because the route resolves product data inside a Suspense boundary, Next.js streams this response with HTTP 200 and adds `noindex`; this is the documented streaming behavior of `notFound()`, not an API 404 mismatch.
+
+### Verification and remaining issues
+
+- `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass; the backend suite passes all 65 tests. No backend code or database schema was changed.
+- Against the live local API, `/products/13` renders its actual title, price, stock and Cloudinary image; `/products/15` renders the accessible missing-image fallback; a simulated image-optimizer 404 also renders that fallback; a nonexistent product renders the not-found UI and `noindex`.
+- Production-browser checks verified zoom open/close via Escape and close button with focus restoration, category navigation, product-card URL, one visible shared header/footer, no horizontal overflow at 360 CSS pixels, and unauthenticated add-to-cart redirection back to login with a product return path.
+- With the backend stopped, the product route showed a safe connection error and retry control; after the API restarted, the real product loaded again. No healthy-route browser console errors or stale production asset 404s were observed.
+- An authenticated cart/Buy Now mutation was not exercised because no test customer account is available and writing to a live customer cart would persist data. Existing cart/provider behavior is reused.
+- The current live catalog has no second listing in product 13's category, so related products are correctly omitted. Seller profile, multiple product images, variants, reviews/ratings, comparison attributes, discounts, delivery details and customer returns remain unsupported by the current contracts.
+- The project has no frontend automated test runner; production-browser checks supplement the lint, type-check, build and backend suite.

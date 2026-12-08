@@ -90,3 +90,11 @@ The following requested merchandising data is not present in the product schema 
 Wishlist and recently viewed state store product IDs only in this browser's local storage. There is no wishlist or recently viewed API/database model, account synchronization, or multiple-list contract. The UI identifies this limitation and resolves saved IDs against the current public catalog. No backend route was added or inferred for Phase 2.
 
 Phase 3 adds the two documented catalog routes and response schemas only. It does not add a category table, migration, ratings, discounts, brands, facets, or personalization data.
+
+## Phase 4 product detail integration
+
+The product detail page reads `GET /products/{product_id}` and uses the existing `GET /products/catalog` with an exact category, `page=1`, `page_size=8`, and catalog sort to find other listings. Both reads are public and use the established active/approved-vendor visibility rules. `GET /products/{product_id}` supplies `id`, `name`, nullable `description`, `price`, `stock`, `category`, nullable `vendor_id`, and nullable `image_url`; the frontend accepts a numeric price or decimal string. The API's private Cloudinary `image_public_id` is not exposed or used by the page.
+
+Add to cart delegates to the existing authenticated customer cart operation; Buy Now uses that same mutation and enters the existing checkout route only on success. Wishlist and recently viewed behavior continue to persist product IDs in browser-local storage. No endpoint, database model, migration, or backend route was added for this phase.
+
+Missing contracts remain for public seller profiles, multiple product images, variants, original/list prices and discounts, ratings/reviews, structured comparison attributes, delivery estimates/pincode checks, recommendations, and customer return requests. A product not found by the API becomes the route's custom not-found UI. Since the dynamic lookup runs beneath Suspense, Next.js streams the response as HTTP 200 with a `noindex` directive; the backend still returns HTTP 404 for the missing product.

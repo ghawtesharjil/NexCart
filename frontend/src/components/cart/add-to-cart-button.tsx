@@ -14,6 +14,9 @@ interface AddToCartButtonProps {
   quantity: number;
   stock: number;
   className?: string;
+  label?: string;
+  variant?: "primary" | "secondary" | "outline" | "ghost";
+  onAdded?: () => void;
 }
 
 export function AddToCartButton({
@@ -22,6 +25,9 @@ export function AddToCartButton({
   productName,
   quantity,
   stock,
+  label = "Add to cart",
+  variant = "primary",
+  onAdded,
 }: AddToCartButtonProps) {
   const router = useRouter();
   const auth = useAuth();
@@ -36,7 +42,8 @@ export function AddToCartButton({
     setFeedback(null);
 
     if (auth.status === "unauthenticated") {
-      router.push("/login");
+      const returnTo = `/products/${productId}`;
+      router.push(`/login?returnTo=${encodeURIComponent(returnTo)}`);
       return;
     }
 
@@ -70,9 +77,11 @@ export function AddToCartButton({
         kind: "success",
         message: `${productName} added to your cart.`,
       });
+      onAdded?.();
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {
-        router.push("/login");
+        const returnTo = `/products/${productId}`;
+        router.push(`/login?returnTo=${encodeURIComponent(returnTo)}`);
         return;
       }
 
@@ -96,8 +105,9 @@ export function AddToCartButton({
           stock < 1
         }
         onClick={() => void handleAdd()}
+        variant={variant}
       >
-        {isAdding ? "Adding..." : "Add to cart"}
+        {isAdding ? "Adding..." : label}
       </Button>
       {feedback ? (
         <p
