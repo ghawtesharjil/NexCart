@@ -106,6 +106,17 @@ print or commit the migration connection string. The corresponding rollback
 scripts remove the feature tables/data and are not routine recovery commands;
 use them only with explicit approval and a verified recovery plan.
 
+Phase 7 regression checks used isolated SQLite databases and did not apply
+either migration. A read-only inspection of the configured local PostgreSQL
+schema found the wishlist tables absent, while Phase 6 table names exist with
+an incomplete shape: the four Phase 6 columns on `orders` are missing,
+`coupon_redemptions.status` is missing, and the Phase 6 order check constraint
+is absent. Do not treat those table names as proof the migration completed or
+blindly rerun the SQL: `CREATE TABLE IF NOT EXISTS` does not repair columns on
+pre-existing tables. Have an operator compare the actual schema with the
+forward migration and approve a backed-up, additive repair before enabling
+Phase 5/6 workflows. No database or customer data was changed by these checks.
+
 Coupon limits reserve a quota slot when an order is created, mark it redeemed
 only after captured payment is verified, and release it when a pending order
 can safely be cancelled before a Razorpay order is created. Orders with a

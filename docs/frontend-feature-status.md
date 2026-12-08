@@ -1,6 +1,6 @@
 # NexCart frontend feature status
 
-**Audit snapshot:** 2026-12-08, updated for Phase 6. Status reflects checked-in UI/services and registered backend routes, not roadmap intent.
+**Audit snapshot:** 2026-12-08, updated after Phase 7 regression checks. Status reflects checked-in UI/services, registered routes, test evidence, and the read-only migration-state inspection.
 
 Legend: **Implemented** = working frontend flow backed by existing API; **Partial** = a basic flow exists but important marketplace behavior is missing; **Not implemented** = no corresponding production UI/API.
 
@@ -52,7 +52,7 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 - Backend: FastAPI, Pydantic, SQLAlchemy and PostgreSQL; Razorpay payments; Cloudinary product image storage.
 - API truth, Phase 2 data limits and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
 - Implementation order, dependencies, risks and testing approach: [frontend-implementation-roadmap.md](./frontend-implementation-roadmap.md).
-- Backend tests cover product image handling/cleanup, refund service, wishlists, and Phase 6 services/routes. Frontend has lint, TypeScript and build checks; no frontend automated test runner is present.
+- Backend tests cover product image handling/cleanup, refund service, wishlists, Phase 6 services/routes, and Phase 7 auth/vendor, product ownership, cart/checkout and mocked payment regression cases. Frontend has lint, TypeScript and build checks; no frontend automated test runner is present.
 
 ## Phase 3 catalog discovery
 
@@ -90,6 +90,39 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 - A customer may resubmit a rejected return while the seven-day eligibility window remains open; rejected request history is preserved.
 - Implemented admin coupon create/edit/activate and return approval/rejection/refund-status refresh. Backend authorization remains authoritative for all protected operations.
 - Added Phase 6 API routes and SQLAlchemy models for reviews, coupons/redemptions, order status events, customer notifications and return requests. Existing Razorpay full-order refund operations are reused; no partial refund support was added.
-- Database status: Phase 6 migration `backend/migrations/2026_12_08_add_phase6_customer_commerce.sql` and Phase 5 wishlist migration remain unapplied locally. Phase 6 is independent of wishlist tables. No migration was applied to local or production data/schema during this implementation.
+- At Phase 6 implementation time, neither `backend/migrations/2026_12_08_add_phase6_customer_commerce.sql` nor the Phase 5 wishlist migration had been applied, and no migration was applied during that implementation. Phase 7's later read-only inspection found the wishlist tables absent and Phase 6 table names present with an incomplete schema; see the Phase 7 results below. Phase 6 remains independent of wishlist tables.
 - Verification: 94 backend tests passed; frontend ESLint, TypeScript and production build passed. Browser smoke verified protected-page redirect, shared header/footer uniqueness and 360px no-overflow. Authenticated mutations were not tested against a real account. The frontend repository has no automated test runner.
 - Remaining: apply and validate each relevant additive SQL migration in the target PostgreSQL environment before enabling its API; add browser automation with test credentials; no carrier/email/SMS integration, legacy delivery-date backfill, partial returns, or recommendation service.
+
+## Phase 7 full application regression testing
+
+**Status: automated checks passed; live commerce integration is blocked by incomplete database schema, and authenticated browser journeys remain unverified.** This phase is a regression gate and did not add marketplace features.
+
+### Coverage added
+
+- `backend/tests/test_auth_vendor_regression.py`: customer/vendor registration, login, `/auth/me`, duplicate registration, invalid credentials, expired token, inactive user, role restrictions, pending/rejected vendor restrictions, admin vendor approval/rejection, and admin route guards.
+- `backend/tests/test_product_management_regression.py`: vendor product create/read/update/delete ownership, admin listing, and customer/unapproved-vendor rejection.
+- `backend/tests/test_customer_shopping_regression.py`: stock-aware cart mutations, user ownership, checkout stock decrement, order ownership/history, and cancellation stock restoration.
+- `backend/tests/test_payment_gateway_regression.py` and expanded Phase 6 service tests: TEST-key enforcement, amount/currency/signature/capture/ownership checks, duplicate verification, provider-order reuse, and coupon redemption only on verified payment. All Razorpay provider interactions were mocked.
+
+### Verification results
+
+- Backend: 108 tests passed, 47 subtests passed; one existing Starlette deprecation warning.
+- Python: `compileall` passed for `backend/app` and `backend/tests`.
+- Frontend: `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
+- Read-only live checks: `/health` returned 200; `/products/catalog?page=1&page_size=1` returned 3 total products, the documented pagination fields, and expected product fields.
+- Browser: at 360, 390, 768, and 1280 CSS-pixel viewport widths, the homepage had no horizontal overflow, one header/main/footer, no broken images, and no JavaScript page errors. Next.js HMR WebSocket handshake failures and browser-control timeouts prevented reliable carousel, authenticated redirect, and client-side mutation checks.
+- No live payment, Cloudinary mutation, order write, customer/vendor/admin mutation, or database migration was performed.
+
+### Migration state and blockers
+
+- Read-only PostgreSQL inspection found `wishlists` and `wishlist_items` absent.
+- The Phase 6 tables (`product_reviews`, `coupons`, `coupon_redemptions`, `order_status_events`, `return_requests`, `notifications`) exist, but required schema is incomplete: the four Phase 6 `orders` columns (`subtotal_amount`, `discount_amount`, `coupon_code`, `delivered_at`) are absent; `coupon_redemptions.status` is absent; and `ck_orders_subtotal_discount_nonnegative` is absent.
+- No schema or customer data was changed. Do not infer the Phase 6 migration is applied from the table names; do not blindly rerun the current SQL because `CREATE TABLE IF NOT EXISTS` will not add missing columns to existing tables. Operator review, backup verification, schema reconciliation, and an approved additive repair are prerequisites for live Phase 5/6 workflows.
+- Backend tests use isolated SQLite and do not establish PostgreSQL migration state. Database-backed wishlist, coupon/order, review eligibility, return/refund, tracking, and notification integration remains blocked until the schema is reconciled and approved.
+
+### Remaining unverified work
+
+- The repository has no frontend test runner. Backend tests invoke route/service functions with isolated SQLite; `httpx` is unavailable, so no ASGI `TestClient` suite was run.
+- Full authenticated browser journeys for customer, vendor and admin; image upload/replacement/removal against Cloudinary; provider-backed Razorpay TEST transactions; PostgreSQL order/payment/refund integration; and accessible keyboard interaction checks remain unverified.
+- The browser tool showed a development HMR WebSocket handshake error and client interactions could not be established reliably; no application code defect was confirmed from those tool failures.

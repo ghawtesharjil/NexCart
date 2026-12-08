@@ -499,6 +499,186 @@ class Phase6ServiceTests(unittest.TestCase):
         self.session.refresh(notification)
         self.assertIsNotNone(notification.read_at)
 
+    def test_payment_order_creation_uses_inr_paise_and_reuses_provider_order(self):
+        order = self.add_order(
+            status_value="pending",
+            payment_status="pending",
+        )
+        client = Mock()
+        client.order.create.return_value = {"id": "order_test_checkout"}
+        with (
+            patch(
+                "app.routes.payments.get_razorpay_client",
+                return_value=client,
+            ),
+            patch(
+                "app.routes.payments.get_razorpay_key_id",
+                return_value="rzp_test_public_key",
+            ),
+        ):
+            first = payment_routes.create_payment_order(
+                order.id,
+                self.session,
+                self.customer,
+            )
+            second = payment_routes.create_payment_order(
+                order.id,
+                self.session,
+                self.customer,
+            )
+
+        self.assertEqual(first.amount, 10000)
+        self.assertEqual(first.currency, "INR")
+        self.assertEqual(first.razorpay_key_id, "rzp_test_public_key")
+        self.assertEqual(second.razorpay_order_id, "order_test_checkout")
+        client.order.create.assert_called_once_with(
+            data={
+                "amount": 10000,
+                "currency": "INR",
+                "receipt": f"nexcart-{order.id}",
+            }
+        )
+
+    def test_payment_verification_checks_owner_signature_and_provider_fields(self):
+        order = self.add_order(
+            status_value="pending",
+            payment_status="pending",
+        )
+        order.razorpay_order_id = "order_test_verify"
+        self.session.commit()
+        request = PaymentVerificationRequest(
+            razorpay_order_id=order.razorpay_order_id,
+            razorpay_payment_id="pay_test_verify",
+            razorpay_signature="test_signature",
+        )
+        client = Mock()
+        with patch(
+            "app.routes.payments.get_razorpay_client",
+            return_value=client,
+        ) as get_client:
+            with self.assertRaises(HTTPException) as ownership:
+                payment_routes.verify_payment(
+                    request,
+                    self.session,
+                    self.other_customer,
+                )
+        self.assertEqual(ownership.exception.status_code, 404)
+        get_client.assert_not_called()
+
+        client.utility.verify_payment_signature.side_effect = ValueError(
+            "invalid signature"
+        )
+        with patch(
+            "app.routes.payments.get_razorpay_client",
+            return_value=client,
+        ):
+            with self.assertRaises(HTTPException) as signature:
+                payment_routes.verify_payment(
+                    request,
+                    self.session,
+                    self.customer,
+                )
+        self.assertEqual(signature.exception.status_code, 400)
+        client.payment.fetch.assert_not_called()
+
+        client.utility.verify_payment_signature.side_effect = None
+        invalid_provider_payments = (
+            (
+                {
+                    "order_id": "order_another",
+                    "currency": "INR",
+                    "status": "captured",
+                    "amount": 10000,
+                },
+                400,
+            ),
+            (
+                {
+                    "order_id": order.razorpay_order_id,
+                    "currency": "USD",
+                    "status": "captured",
+                    "amount": 10000,
+                },
+                400,
+            ),
+            (
+                {
+                    "order_id": order.razorpay_order_id,
+                    "currency": "INR",
+                    "status": "authorized",
+                    "amount": 10000,
+                },
+                409,
+            ),
+            (
+                {
+                    "order_id": order.razorpay_order_id,
+                    "currency": "INR",
+                    "status": "captured",
+                    "amount": 9999,
+                },
+                400,
+            ),
+        )
+        for payment, expected_status in invalid_provider_payments:
+            with self.subTest(payment=payment):
+                client.payment.fetch.return_value = payment
+                with patch(
+                    "app.routes.payments.get_razorpay_client",
+                    return_value=client,
+                ):
+                    with self.assertRaises(HTTPException) as rejected:
+                        payment_routes.verify_payment(
+                            request,
+                            self.session,
+                            self.customer,
+                        )
+                self.assertEqual(
+                    rejected.exception.status_code,
+                    expected_status,
+                )
+                self.session.expire_all()
+                persisted_order = self.session.get(Order, order.id)
+                self.assertEqual(persisted_order.payment_status, "pending")
+
+    def test_successful_payment_is_owner_scoped_and_not_processed_twice(self):
+        order = self.add_order(
+            status_value="pending",
+            payment_status="pending",
+        )
+        order.razorpay_order_id = "order_test_idempotent"
+        self.session.commit()
+        client = Mock()
+        client.payment.fetch.return_value = {
+            "order_id": order.razorpay_order_id,
+            "currency": "INR",
+            "status": "captured",
+            "amount": 10000,
+        }
+        request = PaymentVerificationRequest(
+            razorpay_order_id=order.razorpay_order_id,
+            razorpay_payment_id="pay_test_idempotent",
+            razorpay_signature="test_signature",
+        )
+        with patch(
+            "app.routes.payments.get_razorpay_client",
+            return_value=client,
+        ):
+            result = payment_routes.verify_payment(
+                request,
+                self.session,
+                self.customer,
+            )
+            self.assertEqual(result.payment_status, "paid")
+            with self.assertRaises(HTTPException) as duplicate:
+                payment_routes.verify_payment(
+                    request,
+                    self.session,
+                    self.customer,
+                )
+        self.assertEqual(duplicate.exception.status_code, 400)
+        client.payment.fetch.assert_called_once_with("pay_test_idempotent")
+
     def test_customer_can_resubmit_after_rejection_within_return_window(self):
         order = self.add_order()
         first_request = return_service.create_customer_return_request(

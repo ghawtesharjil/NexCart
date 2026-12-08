@@ -1,6 +1,6 @@
 # NexCart frontend implementation roadmap
 
-**Audit snapshot:** 2026-12-08  
+**Audit snapshot:** 2026-12-08, updated after Phase 7 regression checks
 **Scope:** Existing repository and registered FastAPI routes; no planned API is treated as implemented.
 
 ## Existing files and architecture
@@ -11,7 +11,7 @@
 - `frontend/src/app/globals.css` defines Tailwind v4 theme tokens. `frontend/next.config.ts` allows Cloudinary-hosted product images.
 - `backend/app/main.py` registers auth, product, vendor, admin, cart, order, payment and refund routers. `backend/app/models.py` contains users, vendor profiles, products, cart/order records, refunds and image-cleanup/audit records. Pydantic contracts live in `backend/app/schemas.py`.
 - PostgreSQL schema creation currently uses SQLAlchemy `create_all` at application startup, excluding the two product-image-cleanup tables. Product-image schema and cleanup tables have explicit SQL migrations. Verify deployment database state before changing models or applying migrations.
-- Backend tests exist for product image storage/cleanup/routes/admin operations and refund service. The frontend has lint and production-build scripts but no checked-in frontend test runner or frontend test files.
+- Backend tests cover product image storage/cleanup/routes/admin operations, refunds, wishlists, Phase 6 commerce, and Phase 7 auth/vendor, product ownership, cart/checkout, and mocked payment regression cases. The frontend has lint/type/build checks but no checked-in frontend test runner.
 
 ## Audit findings
 
@@ -28,10 +28,11 @@ The current public product endpoint returns the full catalog; it has no server-s
 | 3. Advanced catalog search and browsing | **Implemented in milestone 3.** Server-side search, category/price/stock filters, sorting, URL-shareable pagination, derived category counts, accessible suggestions, and efficient product-ID resolution. | Adds public `/products/catalog` and `/products/categories`; legacy `/products` is retained unchanged. Category names remain free-form strings; no taxonomy, facets, brand or merchandising fields are introduced. |
 | 4. Product detail experience | **Implemented for the current API contract.** Server-rendered product details, accessible single-image zoom, product metadata, category-based related listings, local wishlist/recent history, and existing cart/checkout actions. | Existing product has one optional `image_url`, price, stock and free-form category. Seller profiles, galleries, variants, brands and structured categories still require API/data contracts. |
 | 5. Customer shopping continuity | **Phase 5 implements customer-owned persistent wishlists, multiple lists, and guarded guest-to-account merge.** Recently viewed remains device-local; profile editing/addresses, comparison, and personalized recommendations remain incomplete. | The wishlist API and manual database migration are implemented. Address, comparison, and recommendation features still require their own contracts and data models. |
-| 6. Reviews, offers, returns and notifications | **Implemented in milestone 6.** Verified-purchase reviews, coupon validation and checkout application, customer return requests, order status timelines, in-app notifications, admin coupon management, and admin return/refund reconciliation. | Uses the additive Phase 6 migration and existing full-order Razorpay refund flow. Phase 5 wishlist migration remains pending but is independent. Apply the Phase 6 migration before deploying its APIs; do not rely on startup `create_all`. |
-| 7. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
-| 8. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
-| 9. AI capabilities | Conversational assistant, semantic/visual search, review summaries, fashion/outfit suggestions and price alerts. | Requires product metadata/indexing, consent/data-retention decisions, model/provider architecture and dedicated APIs. None is present today. |
+| 6. Reviews, offers, returns and notifications | **Implemented in milestone 6.** Verified-purchase reviews, coupon validation and checkout application, customer return requests, order status timelines, in-app notifications, admin coupon management, and admin return/refund reconciliation. | Uses the additive Phase 6 migration and existing full-order Razorpay refund flow. Phase 5 wishlist migration is independent. Phase 7 found incomplete Phase 6 schema objects; reconcile and approve the database before deploying either feature. |
+| 7. Full application regression testing | **Regression gate completed for automated code checks; live database and authenticated browser workflows remain blocked/unverified.** | The current database has incomplete Phase 6 schema objects. Do not treat SQLite tests or existing table names as proof that migrations are correctly applied. |
+| 8. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
+| 9. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
+| 10. AI capabilities | Conversational assistant, semantic/visual search, review summaries, fashion/outfit suggestions and price alerts. | Requires product metadata/indexing, consent/data-retention decisions, model/provider architecture and dedicated APIs. None is present today. |
 
 ## Risks and dependencies
 
@@ -39,7 +40,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 - **Auth storage:** The current provider stores a verified access token in `sessionStorage`. This is tab-scoped but readable by JavaScript and therefore exposed to XSS. There is no refresh, revocation or logout API. A future HttpOnly-cookie design requires backend support and CORS/CSRF decisions.
 - **Deployment/CORS:** Backend CORS currently allows localhost origins only. Add the deployed frontend origin through an explicit environment/deployment configuration before cross-origin production integration.
 - **Payments/refunds:** Razorpay verification is server-authoritative and currently client-triggered; no webhook or idempotency endpoint is present. Refund APIs implement a full refund, admin initiated, with persisted status/audit; no customer request, partial refund or return eligibility policy exists.
-- **Phase 6 rollout:** The Phase 6 SQL migration is additive but adds order columns, backfills only the new subtotal field from each existing order total, and creates new commerce tables. No local or production migration was applied. Confirm a verified backup and current schema before an operator applies it; the Phase 5 wishlist migration is separate.
+- **Phase 6 rollout:** The intended SQL migration adds order columns, backfills only the new subtotal field from each existing order total, and creates commerce tables. Phase 7 read-only inspection found the Phase 6 table names but missing required order/redemption columns and a check constraint; the wishlist tables are absent. Do not infer completion or blindly rerun `CREATE TABLE IF NOT EXISTS`; reconcile the live schema with an operator-approved additive repair.
 - **Schema rollout:** Plan additive migrations, backup and rollback for new models. Do not rely on `create_all` as a production migration strategy.
 - **Catalog trust and moderation:** Vendors can create/update their own listing; the current admin catalog view is not a moderation workflow. Product status, brand/category taxonomy and review state are not modeled.
 - **Operational completeness:** No frontend API origin is committed; configure `NEXT_PUBLIC_API_BASE_URL` per environment. Never expose backend secrets to browser code.
@@ -229,3 +230,36 @@ The current public product endpoint returns the full catalog; it has no server-s
 - The repository has no frontend automated test runner. Authenticated browser workflows use no live test account; Phase 6 API behavior is covered by backend tests and frontend error/retry states.
 - No email/carrier notifications, partial refunds, free orders, legacy delivery-date fabrication, automatic reservation expiry, or personalized recommendations are implemented. Legacy orders without a trustworthy delivery timestamp are not return-eligible.
 - The pending wishlist and Phase 6 migrations must be applied explicitly in the intended environment. Neither was applied during this milestone.
+
+## Phase 7 delivered: full application regression testing
+
+This phase is a regression gate, not a feature redesign. It does not change customer, vendor, admin, payment, or database behavior.
+
+### Automated regression coverage
+
+- Added isolated SQLite route/service tests for customer and vendor registration, login and `/auth/me`, duplicate/invalid credentials, expired JWTs, inactive accounts, role restrictions, pending/rejected vendor restrictions, admin vendor approval/rejection, and admin route dependencies.
+- Added product CRUD ownership tests for approved vendors, admin listing access, customers, and pending vendors.
+- Added cart and checkout tests covering stock limits, cart item ownership, quantity updates/removal, stock decrement/restoration, order history, and order ownership.
+- Added mocked Razorpay tests covering INR-paise order creation, provider-order reuse, ownership checks, signature failure, provider order/currency/capture/amount validation, duplicate verification, and rejection of live-key configuration. No real payment was attempted.
+- Existing tests continue to cover catalog filters, image upload and Cloudinary cleanup retry/ownership, refund validation/auditing, persistent wishlist services, and Phase 6 coupons, reviews, returns, notifications, and status history.
+- Verification: 108 backend tests passed, 47 subtests passed, with one pre-existing Starlette deprecation warning. Python compilation, frontend ESLint, TypeScript validation, and production build passed. No frontend test runner is configured.
+
+### Browser and integration checks
+
+- The local read-only health endpoint returned 200. The public catalog endpoint returned the documented paginated shape with 3 products and the expected product fields.
+- Browser viewport checks at 360, 390, 768, and 1280 CSS pixels found no horizontal overflow, one header, one main landmark, and one footer. The page reported no broken images and no JavaScript page errors.
+- The browser environment repeatedly failed the Next.js development HMR WebSocket handshake. Attempts to exercise the carousel and authenticated redirect did not establish reliable client-side behavior; do not mark those flows as browser-verified. No account mutations were attempted.
+- Customer/vendor/admin authenticated browser journeys, Cloudinary live uploads/deletions, live refund execution, and real PostgreSQL commerce writes were not performed.
+
+### Database prerequisite discovered
+
+- Read-only PostgreSQL schema introspection found both Phase 5 wishlist tables absent.
+- Phase 6 table names are present, but the schema is incomplete: `orders` lacks `subtotal_amount`, `discount_amount`, `coupon_code`, and `delivered_at`; `coupon_redemptions` lacks `status`; and the Phase 6 order check constraint is absent.
+- This conflicts with the earlier documentation that the Phase 6 migration was simply unapplied. No migration or data write was performed during this audit. Because the forward SQL uses `CREATE TABLE IF NOT EXISTS`, blindly rerunning it would not repair columns missing from existing tables. The current schema must be compared with the migration and repaired through an operator-reviewed, additive migration before Phase 5/6 live workflows are enabled.
+- Passing isolated SQLite tests does not establish PostgreSQL migration state. Database-backed wishlist, coupon/order, review eligibility, return/refund, tracking, and notification integration remains blocked until the schema is reconciled and approved.
+
+### Remaining risks
+
+- The repository still has no frontend automated test runner, and `httpx` is not installed for ASGI `TestClient` integration tests. New backend checks call route/service functions against isolated SQLite rather than exercising HTTP serialization and dependency resolution end-to-end.
+- Authenticated manual browser workflows require test accounts and stable development-server/browser tooling. Browser HMR handshake errors prevented reliable interactive verification.
+- Payment/provider tests use mocks only; no Razorpay TEST-mode provider transaction was initiated.
