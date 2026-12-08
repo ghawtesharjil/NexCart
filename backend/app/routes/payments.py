@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Order
+from app.core.coupon_service import redeem_coupon_for_order
 from app.schemas import (
     PaymentOrderResponse,
     PaymentVerificationRequest,
@@ -264,6 +265,7 @@ def verify_payment(
     order.razorpay_payment_id = (
         payment_data.razorpay_payment_id
     )
+    redeem_coupon_for_order(db, order.id)
 
     try:
         db.commit()

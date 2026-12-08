@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { OrderSessionProvider } from "@/components/orders/order-session-provider";
 import { ProductPreferencesProvider } from "@/components/products/product-preferences-provider";
 import { WishlistProvider } from "@/components/products/wishlist-provider";
+import { NotificationProvider } from "@/components/notifications/notification-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -39,21 +40,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <CartProvider>
               <ProductPreferencesProvider>
                 <WishlistProvider>
-                  <a
-                    className="sr-only z-50 rounded-lg bg-surface px-4 py-3 font-semibold text-foreground shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
-                    href="#main-content"
-                  >
-                    Skip to content
-                  </a>
-                  <SiteHeader />
-                  <div
-                    id="main-content"
-                    className="flex flex-1 flex-col"
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </div>
-                  <SiteFooter />
+                  <NotificationProvider>
+                    <a
+                      className="sr-only z-50 rounded-lg bg-surface px-4 py-3 font-semibold text-foreground shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
+                      href="#main-content"
+                    >
+                      Skip to content
+                    </a>
+                    <SiteHeader />
+                    <div
+                      id="main-content"
+                      className="flex flex-1 flex-col"
+                      tabIndex={-1}
+                    >
+                      {children}
+                    </div>
+                    <SiteFooter />
+                  </NotificationProvider>
                 </WishlistProvider>
               </ProductPreferencesProvider>
             </CartProvider>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
 import { useOrderSession } from "@/components/orders/order-session-provider";
+import { useNotifications } from "@/components/notifications/notification-provider";
 import { ProductSearchBox } from "@/components/products/product-search-box";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -15,6 +16,7 @@ const customerNavigation = [
   { href: "/products", label: "Products" },
   { href: "/wishlist", label: "Wishlist" },
   { href: "/cart", label: "Shopping cart" },
+  { href: "/returns", label: "Returns" },
   { href: "/about", label: "About" },
 ];
 
@@ -31,6 +33,7 @@ export function SiteHeader() {
   const { signOut, status, user } = useAuth();
   const { itemCount, status: cartStatus } = useCart();
   const { clearRecentOrder } = useOrderSession();
+  const { unreadCount } = useNotifications();
   const visibleCartCount =
     cartStatus === "loaded" && itemCount > 0 ? itemCount : null;
   const isCustomer =
@@ -80,6 +83,27 @@ export function SiteHeader() {
     if (status === "authenticated" && user?.role === "customer") {
       return (
         <>
+          <Link
+            href="/notifications"
+            aria-label={
+              unreadCount > 0
+                ? `Notifications, ${unreadCount} unread`
+                : "Notifications"
+            }
+            onClick={() => setMenuOpen(false)}
+            className={
+              mobile
+                ? "rounded-lg px-3 py-3 text-sm font-medium text-foreground hover:bg-soft"
+                : "text-sm font-semibold text-foreground transition hover:text-brand"
+            }
+          >
+            Notifications
+            {unreadCount > 0 ? (
+              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            ) : null}
+          </Link>
           <Link
             href="/orders"
             onClick={() => setMenuOpen(false)}

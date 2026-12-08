@@ -18,8 +18,10 @@ import {
   getOrderApiErrorMessage,
   isAmbiguousOrderSubmissionError,
 } from "@/lib/api/orders";
+import { validateCoupon } from "@/lib/api/coupons";
 import { formatCartAmount } from "@/lib/format-cart-amount";
 import { ApiError } from "@/lib/api/client";
+import type { CouponValidation } from "@/types/phase6";
 
 type SubmissionState = "idle" | "submitting" | "ambiguous" | "created";
 
@@ -38,10 +40,46 @@ export function CheckoutForm() {
   const [addressError, setAddressError] = useState<string | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [cartRetryError, setCartRetryError] = useState<string | null>(null);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponPreview, setCouponPreview] =
+    useState<CouponValidation | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponPending, setCouponPending] = useState(false);
   const [submissionState, setSubmissionState] =
     useState<SubmissionState>("idle");
   const submissionInFlight = useRef(false);
   const orderCreated = useRef(false);
+
+  async function handleApplyCoupon() {
+    if (!auth.accessToken || auth.user?.role !== "customer") {
+      router.replace("/login");
+      return;
+    }
+
+    const code = couponCode.trim();
+    if (code.length < 3 || code.length > 32) {
+      setCouponError("Enter a coupon code between 3 and 32 characters.");
+      return;
+    }
+
+    setCouponPending(true);
+    setCouponError(null);
+    setCouponPreview(null);
+    try {
+      const preview = await validateCoupon(auth.accessToken, code);
+      setCouponCode(preview.code);
+      setCouponPreview(preview);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        auth.signOut();
+        router.replace("/login");
+      } else {
+        setCouponError(getOrderApiErrorMessage(error));
+      }
+    } finally {
+      setCouponPending(false);
+    }
+  }
 
   useEffect(() => {
     if (orderCreated.current) {
@@ -60,6 +98,10 @@ export function CheckoutForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submissionInFlight.current || submissionState === "ambiguous") {
+      return;
+    }
+    if (couponPending) {
+      setSubmissionError("Wait for coupon validation to finish before placing your order.");
       return;
     }
 
@@ -97,6 +139,7 @@ export function CheckoutForm() {
     try {
       const order = await createOrder(auth.accessToken, {
         shipping_address: normalizedAddress,
+        coupon_code: couponPreview?.code ?? undefined,
       });
 
       rememberOrder(order);
@@ -318,12 +361,98 @@ export function CheckoutForm() {
               ) : null}
             </div>
 
+            <section
+              aria-labelledby="coupon-heading"
+              className="grid gap-3 border-t border-border pt-5"
+            >
+              <h3 id="coupon-heading" className="font-semibold text-foreground">
+                Offers and coupons
+              </h3>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <label className="sr-only" htmlFor="coupon-code">
+                  Coupon code
+                </label>
+                <input
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/10"
+                  id="coupon-code"
+                  maxLength={32}
+                  onChange={(event) => {
+                    setCouponCode(event.target.value);
+                    setCouponPreview(null);
+                    setCouponError(null);
+                  }}
+                  placeholder="Enter coupon code"
+                  value={couponCode}
+                />
+                {couponPreview ? (
+                  <Button
+                    disabled={submissionState === "submitting"}
+                    onClick={() => {
+                      setCouponPreview(null);
+                      setCouponCode("");
+                      setCouponError(null);
+                    }}
+                    type="button"
+                    variant="outline"
+                  >
+                    Remove
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={couponPending || submissionState === "submitting"}
+                    onClick={() => void handleApplyCoupon()}
+                    type="button"
+                    variant="outline"
+                  >
+                    {couponPending ? "Checking..." : "Apply"}
+                  </Button>
+                )}
+              </div>
+              {couponError ? (
+                <p className="text-sm text-red-700" role="alert">
+                  {couponError}
+                </p>
+              ) : null}
+              {couponPreview ? (
+                <p className="text-sm font-medium text-brand" role="status">
+                  {couponPreview.code} applied. NexCart will revalidate the
+                  discount when you place the order.
+                </p>
+              ) : null}
+            </section>
+
             <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
-              <span className="font-medium text-foreground">Cart total</span>
+              <span className="font-medium text-foreground">
+                {couponPreview ? "Subtotal" : "Cart total"}
+              </span>
               <span className="text-xl font-semibold text-foreground">
-                {formatCartAmount(cart.total_amount)}
+                {formatCartAmount(
+                  couponPreview?.subtotal_amount ?? cart.total_amount,
+                )}
               </span>
             </div>
+            {couponPreview ? (
+              <>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm text-muted">
+                    Coupon discount ({couponPreview.code})
+                  </span>
+                  <span className="font-medium text-brand">
+                    −{formatCartAmount(couponPreview.discount_amount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+                  <span className="font-semibold text-foreground">
+                    Estimated order total
+                  </span>
+                  <span className="text-xl font-semibold text-foreground">
+                    {formatCartAmount(couponPreview.total_amount)}
+                  </span>
+                </div>
+              </>
+            ) : null}
             <p className="text-xs leading-5 text-muted">
               This is the cart total returned by NexCart. No additional fees
               or discounts are included here.
@@ -332,6 +461,7 @@ export function CheckoutForm() {
               className="w-full"
               disabled={
                 isMutating ||
+                couponPending ||
                 submissionState === "submitting" ||
                 submissionState === "ambiguous" ||
                 submissionState === "created"

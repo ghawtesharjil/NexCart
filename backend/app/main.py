@@ -11,6 +11,10 @@ from app.routes import orders
 from app.routes import refunds
 from app.routes import payments
 from app.routes import wishlists
+from app.routes import reviews
+from app.routes import coupons
+from app.routes import returns
+from app.routes import notifications
 
 
 from app.database import Base, engine
@@ -28,6 +32,12 @@ Base.metadata.create_all(
             models.ProductImageCleanupRequeueAudit.__tablename__,
             models.Wishlist.__tablename__,
             models.WishlistItem.__tablename__,
+            models.ProductReview.__tablename__,
+            models.Coupon.__tablename__,
+            models.CouponRedemption.__tablename__,
+            models.OrderStatusEvent.__tablename__,
+            models.ReturnRequest.__tablename__,
+            models.Notification.__tablename__,
         }
     ],
 )
@@ -62,6 +72,11 @@ app.include_router(orders.router)
 app.include_router(payments.router)
 app.include_router(refunds.router)
 app.include_router(wishlists.router)
+app.include_router(reviews.public_router)
+app.include_router(reviews.router)
+app.include_router(coupons.router)
+app.include_router(returns.router)
+app.include_router(notifications.router)
 
 # Root endpoint
 @app.get("/")

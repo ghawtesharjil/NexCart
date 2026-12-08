@@ -58,4 +58,36 @@ export const ORDER_ENDPOINTS = {
 export const PAYMENT_ENDPOINTS = {
   createOrder: (orderId: number) => `/payments/orders/${orderId}`,
   verify: "/payments/verify",
+  refunds: "/payments/refunds/my",
+} as const;
+
+export const REVIEW_ENDPOINTS = {
+  product: (productId: number) => `/products/${productId}/reviews`,
+  mine: (productId: number) =>
+    `/reviews/my?product_id=${productId}`,
+  create: "/reviews",
+  byId: (reviewId: number) => `/reviews/${reviewId}`,
+} as const;
+
+export const COUPON_ENDPOINTS = {
+  validate: "/coupons/validate",
+  admin: "/admin/coupons",
+  byId: (couponId: number) => `/admin/coupons/${couponId}`,
+  active: (couponId: number) => `/admin/coupons/${couponId}/active`,
+} as const;
+
+export const RETURN_ENDPOINTS = {
+  create: "/returns/",
+  mine: "/returns/my",
+  admin: "/returns/admin/all",
+  decide: (requestId: number) => `/returns/admin/${requestId}`,
+  refreshRefund: (requestId: number) =>
+    `/returns/admin/${requestId}/refund/refresh`,
+} as const;
+
+export const NOTIFICATION_ENDPOINTS = {
+  mine: "/notifications/my",
+  markRead: (notificationId: number) =>
+    `/notifications/${notificationId}/read`,
+  markAllRead: "/notifications/read-all",
 } as const;

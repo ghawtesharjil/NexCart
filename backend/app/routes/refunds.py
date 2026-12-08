@@ -15,6 +15,7 @@ from app.core.refund_service import (
     reconcile_refund_status,
     get_refund_details,
 )
+from app.core.return_service import sync_refund_to_return_request
 
 router = APIRouter(prefix="/payments", tags=["Refunds"])
 
@@ -66,10 +67,12 @@ def admin_refresh_refund(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    return reconcile_refund_status(
+    refund = reconcile_refund_status(
         db=db,
         refund_id=refund_id,
     )
+    sync_refund_to_return_request(db, refund)
+    return refund
 
 
 @router.get(

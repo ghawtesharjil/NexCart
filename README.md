@@ -78,6 +78,42 @@ job with `POST /products/image-cleanups/{job_id}/requeue`. Automatic attempts
 are limited to eight per cycle; manual requeues are audited and limited to
 three per job. Exhausted jobs remain recorded for operator review.
 
+## Customer commerce migrations
+
+Phase 5 wishlists and Phase 6 customer commerce each have an explicit SQL
+migration; application startup does not create their tables. Phase 6 does not
+depend on the wishlist tables. Both migrations remain unapplied in the local
+database as of the Phase 6 implementation.
+
+Before deploying either API, take and verify a database backup, inspect the
+target schema, and have an operator review the migration SQL. This repository
+does not include Alembic, a migration runner, or a schema-version ledger.
+Use a PostgreSQL-compatible `MIGRATION_DATABASE_URL` supplied through the
+operator's secure environment, then apply each migration in a transaction
+with `ON_ERROR_STOP` enabled:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_08_add_customer_wishlists.sql"
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_08_add_phase6_customer_commerce.sql"
+```
+
+The Phase 6 migration may be applied independently if wishlists are not being
+deployed. It adds commerce columns/tables and backfills only the new
+`orders.subtotal_amount` column from existing order totals; it does not change
+existing order totals/statuses or fabricate delivery dates/history. Verify
+the resulting schema before deploying code that uses the new routes. Never
+print or commit the migration connection string. The corresponding rollback
+scripts remove the feature tables/data and are not routine recovery commands;
+use them only with explicit approval and a verified recovery plan.
+
+Coupon limits reserve a quota slot when an order is created, mark it redeemed
+only after captured payment is verified, and release it when a pending order
+can safely be cancelled before a Razorpay order is created. Orders with a
+provider payment order keep the reservation while payment may still complete;
+there is no automatic expiry or payment webhook. Return requests preserve
+rejected history and allow another request while the order remains within its
+eligibility window.
+
 ## 5. Core Features
 
 1. User Registration and Login

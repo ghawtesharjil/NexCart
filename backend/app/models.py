@@ -1,4 +1,6 @@
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -447,6 +449,19 @@ class Order(Base):
     shipping_address = Column(Text, nullable=False)
 
     total_amount = Column(Numeric(10, 2), nullable=False)
+    subtotal_amount = Column(
+        Numeric(10, 2),
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    discount_amount = Column(
+        Numeric(10, 2),
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    coupon_code = Column(String(32), nullable=True)
 
     status = Column(
         String(30),
@@ -484,6 +499,7 @@ class Order(Base):
         onupdate=func.now(),
         nullable=False
     )
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
 
     items = relationship(
         "OrderItem",
@@ -495,6 +511,17 @@ class Order(Base):
         "PaymentRefund",
         back_populates="order",
         uselist=False
+    )
+    status_events = relationship(
+        "OrderStatusEvent",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderStatusEvent.created_at",
+    )
+    return_request = relationship(
+        "ReturnRequest",
+        back_populates="order",
+        uselist=False,
     )
 
     @property
@@ -508,6 +535,20 @@ class Order(Base):
     @property
     def has_payment_session(self) -> bool:
         return self.razorpay_order_id is not None
+
+    @property
+    def customer_can_request_return(self) -> bool:
+        if (
+            self.status != "delivered"
+            or self.payment_status != "paid"
+            or self.delivered_at is None
+            or self.return_request is not None
+        ):
+            return False
+        delivered_at = self.delivered_at
+        if delivered_at.tzinfo is None:
+            delivered_at = delivered_at.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) <= delivered_at + timedelta(days=7)
 
 
 class OrderItem(Base):
@@ -646,3 +687,331 @@ class PaymentRefundAudit(Base):
     )
 
     refund = relationship("PaymentRefund", back_populates="audit_history")
+
+
+class ProductReview(Base):
+    __tablename__ = "product_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "rating BETWEEN 1 AND 5",
+            name="ck_product_reviews_rating",
+        ),
+        CheckConstraint(
+            "length(trim(body)) BETWEEN 1 AND 2000",
+            name="ck_product_reviews_body_length",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "product_id",
+            name="uq_product_reviews_user_product",
+        ),
+        Index(
+            "ix_product_reviews_product_created",
+            "product_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    product_id = Column(
+        Integer,
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    order_item_id = Column(
+        Integer,
+        ForeignKey("order_items.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    rating = Column(Integer, nullable=False)
+    body = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class Coupon(Base):
+    __tablename__ = "coupons"
+    __table_args__ = (
+        CheckConstraint(
+            "discount_type IN ('fixed', 'percentage')",
+            name="ck_coupons_discount_type",
+        ),
+        CheckConstraint(
+            "discount_value > 0",
+            name="ck_coupons_discount_value_positive",
+        ),
+        CheckConstraint(
+            "discount_type != 'percentage' OR discount_value <= 100",
+            name="ck_coupons_percentage_max",
+        ),
+        CheckConstraint(
+            "minimum_subtotal >= 0",
+            name="ck_coupons_minimum_subtotal",
+        ),
+        CheckConstraint(
+            "max_redemptions IS NULL OR max_redemptions > 0",
+            name="ck_coupons_max_redemptions",
+        ),
+        CheckConstraint(
+            "per_customer_limit > 0",
+            name="ck_coupons_per_customer_limit",
+        ),
+        CheckConstraint(
+            "expires_at IS NULL OR expires_at > starts_at",
+            name="ck_coupons_expiry_after_start",
+        ),
+        Index("uq_coupons_code_ci", func.lower(text("code")), unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(32), nullable=False)
+    discount_type = Column(String(12), nullable=False)
+    discount_value = Column(Numeric(10, 2), nullable=False)
+    minimum_subtotal = Column(
+        Numeric(10, 2),
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    starts_at = Column(DateTime(timezone=True), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    max_redemptions = Column(Integer, nullable=True)
+    per_customer_limit = Column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default=text("1"),
+    )
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    created_by_admin_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class CouponRedemption(Base):
+    __tablename__ = "coupon_redemptions"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_coupon_redemptions_order"),
+        CheckConstraint(
+            "status IN ('reserved', 'redeemed')",
+            name="ck_coupon_redemptions_status",
+        ),
+        CheckConstraint(
+            "discount_amount > 0",
+            name="ck_coupon_redemptions_discount_positive",
+        ),
+        Index(
+            "ix_coupon_redemptions_coupon_user",
+            "coupon_id",
+            "user_id",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    coupon_id = Column(
+        Integer,
+        ForeignKey("coupons.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    discount_amount = Column(Numeric(10, 2), nullable=False)
+    status = Column(
+        String(16),
+        nullable=False,
+        default="reserved",
+        server_default=text("'reserved'"),
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class OrderStatusEvent(Base):
+    __tablename__ = "order_status_events"
+    __table_args__ = (
+        CheckConstraint(
+            "new_status IN ('pending', 'processing', 'shipped', 'delivered', 'cancelled')",
+            name="ck_order_status_events_new_status",
+        ),
+        Index(
+            "ix_order_status_events_order_time",
+            "order_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    previous_status = Column(String(30), nullable=True)
+    new_status = Column(String(30), nullable=False)
+    actor_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    order = relationship("Order", back_populates="status_events")
+
+
+class ReturnRequest(Base):
+    __tablename__ = "return_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'refund_pending', 'refunded', 'refund_failed', 'rejected')",
+            name="ck_return_requests_status",
+        ),
+        CheckConstraint(
+            "length(trim(reason)) BETWEEN 3 AND 80",
+            name="ck_return_requests_reason_length",
+        ),
+        CheckConstraint(
+            "length(trim(details)) BETWEEN 10 AND 2000",
+            name="ck_return_requests_details_length",
+        ),
+        Index(
+            "uq_return_requests_active_order",
+            "order_id",
+            unique=True,
+            sqlite_where=text("status != 'rejected'"),
+            postgresql_where=text("status <> 'rejected'"),
+        ),
+        Index(
+            "ix_return_requests_status_created",
+            "status",
+            "created_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    reason = Column(String(80), nullable=False)
+    details = Column(Text, nullable=False)
+    rejection_reason = Column(Text, nullable=True)
+    status = Column(
+        String(20),
+        nullable=False,
+        default="pending",
+        server_default=text("'pending'"),
+    )
+    decided_by_admin_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    payment_refund_id = Column(
+        Integer,
+        ForeignKey("payment_refunds.id", ondelete="RESTRICT"),
+        nullable=True,
+        unique=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+
+    order = relationship("Order", back_populates="return_request")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('order', 'return', 'refund')",
+            name="ck_notifications_category",
+        ),
+        Index(
+            "ix_notifications_user_created",
+            "user_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    category = Column(String(16), nullable=False)
+    title = Column(String(120), nullable=False)
+    body = Column(String(500), nullable=False)
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    read_at = Column(DateTime(timezone=True), nullable=True)

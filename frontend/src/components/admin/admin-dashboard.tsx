@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ProductImage } from "@/components/products/product-image";
+import { CommerceManagement } from "@/components/admin/commerce-management";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,7 +29,13 @@ import type {
 import type { ProductResponse } from "@/types/product";
 import type { AdminVendorResponse } from "@/types/vendor";
 
-type AdminSection = "overview" | "vendors" | "products" | "orders" | "cleanup";
+type AdminSection =
+  | "overview"
+  | "vendors"
+  | "products"
+  | "orders"
+  | "cleanup"
+  | "commerce";
 type AdminOrderStatus = OrderStatusUpdate["status"];
 
 type ResourceState<T> =
@@ -43,6 +50,7 @@ const sections: { id: AdminSection; label: string }[] = [
   { id: "vendors", label: "Vendors" },
   { id: "products", label: "Products" },
   { id: "orders", label: "Orders" },
+  { id: "commerce", label: "Coupons & returns" },
   { id: "cleanup", label: "Image cleanup" },
 ];
 
@@ -525,8 +533,8 @@ export function AdminDashboard() {
             Admin dashboard
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted sm:text-base">
-            Review vendors, products and orders, and monitor persistent product
-            image cleanup.
+            Review vendors, products and orders, manage coupons and returns,
+            and monitor persistent product image cleanup.
           </p>
         </div>
         <Button
@@ -607,6 +615,7 @@ export function AdminDashboard() {
             onUpdate={handleOrderStatusUpdate}
           />
         )}
+        {activeSection === "commerce" && <CommerceManagement />}
         {activeSection === "cleanup" && (
           <CleanupSection
             jobs={cleanupJobs}

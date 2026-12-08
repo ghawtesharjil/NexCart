@@ -1,6 +1,6 @@
 # NexCart frontend feature status
 
-**Audit snapshot:** 2026-12-08, updated for Phase 3. Status reflects checked-in UI/services and registered backend routes, not roadmap intent.
+**Audit snapshot:** 2026-12-08, updated for Phase 6. Status reflects checked-in UI/services and registered backend routes, not roadmap intent.
 
 Legend: **Implemented** = working frontend flow backed by existing API; **Partial** = a basic flow exists but important marketplace behavior is missing; **Not implemented** = no corresponding production UI/API.
 
@@ -11,14 +11,14 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | Responsive site frame | Implemented | Shared header/footer, responsive navigation and design tokens; see Phase 1 milestone. |
 | Home and brand/about | Partial | Phase 2 adds an accessible manual hero carousel, live category links, catalog highlights, conditional fashion/electronics groups, non-personalized discovery, device-local recently viewed items, marketplace banners and verified-truth trust copy. Product collections and recently viewed IDs resolve through the Phase 3 paginated catalog API. API loading/retry/error/empty states are included. Deals, trends, bestsellers, new arrivals and campaigns are not asserted because their supporting data/services do not exist. |
 | Catalog | Partial | Phase 3 adds URL-shareable server-side search, category/price/stock filters, sorting, pagination, category counts, a mobile filter dialog, and accessible catalog-backed search suggestions. It preserves the legacy full-list endpoint and its public visibility rules. Structured facets/taxonomy and merchandising signals remain unavailable. |
-| Product detail | Partial | Server-renders current product data and metadata; provides an accessible zoom dialog for the single optional image, image fallback, category link, stock/quantity controls, retry/not-found states, category-based related listings, device-local wishlist/recently viewed, and existing add-to-cart/Buy Now flows. No multi-image gallery, variants, public seller profile, comparison, reviews or ratings API. |
+| Product detail | Partial | Server-renders current product data and metadata; provides an accessible zoom dialog for the single optional image, image fallback, category link, stock/quantity controls, retry/not-found states, category-based related listings, device-local wishlist/recently viewed, add-to-cart/Buy Now, and customer reviews. Reviews are verified-purchase only; listing, author edit/delete, rating, and eligibility use the Phase 6 API. No multi-image gallery, variants, public seller profile, or comparison. |
 | Cart | Implemented | Authenticated server cart; add/update/remove/clear, stock-aware controls, error/retry and empty states. |
-| Checkout and payment | Partial | Shipping address and order creation, order detail and Razorpay test checkout/verification are integrated. No saved addresses, delivery choices, taxes, promotions or webhook/reconciliation flow. |
+| Checkout and payment | Partial | Shipping address and order creation, coupon validation/preview and order revalidation, order detail and Razorpay checkout/verification are integrated. No saved addresses, delivery choices, taxes, free orders or webhook/reconciliation flow. |
 | Authentication/account | Partial | Customer/vendor registration, login and verified `/auth/me` session; basic customer account view. No profile editing, password reset, refresh, server logout, or address book. Access token is stored in `sessionStorage` (XSS exposure risk). |
-| Orders | Partial | History, detail, pending-order cancellation, retry/reorder flows exist. No shipment tracking, delivery estimates or vendor fulfillment visibility. |
-| Returns/refunds | Not implemented in UI | Backend provides customer refund listing and admin full-refund operations, but no customer return/request flow or admin refund screens. |
+| Orders | Partial | History, detail, pending-order cancellation, retry/reorder, owner-only status timeline, and in-app order/return/refund notifications exist. Tracking reflects internal status transitions only; no carrier integration or delivery estimate. |
+| Returns/refunds | Partial | Customer can view eligible orders, submit a full-order return request within seven calendar days of delivery, and follow the admin decision/full-refund status. A rejected request may be resubmitted while the order remains eligible; prior requests remain in history. Admin can approve/reject and refresh Razorpay refund status. No partial refunds. |
 | Wishlist / recently viewed / compare | Partial | Phase 5 adds account-owned persistent multiple wishlists, customer-only API operations, and a guarded/retryable guest-to-account merge. Recently viewed IDs remain device-local; product comparison has no UI/API. |
-| Coupons / offers / notifications / recommendations | Not implemented | No UI or corresponding backend contract. |
+| Coupons / offers / notifications / recommendations | Partial | Admin-managed percentage/fixed coupons are validated at checkout; customer in-app notifications support read state and cursor paging. Campaign offers and personalized recommendations are not implemented. |
 | Accessibility/mobile | Partial | Semantic labels, focus styles, keyboard-operable controls and responsive layouts exist; no automated accessibility suite or full cross-device audit is configured. |
 
 ## Vendor
@@ -35,11 +35,11 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 
 | Area | Status | Current implementation / gap |
 |---|---|---|
-| Dashboard | Partial | Admin screen aggregates vendor, product, order and image-cleanup operational data. No KPI/reporting/analytics API. |
+| Dashboard | Partial | Admin screen aggregates vendor, product, order and image-cleanup operational data; Phase 6 adds coupon management and return/refund review. No KPI/reporting/analytics API. |
 | Vendor review | Implemented | List and approve/reject actions use backend routes; profile requirement is enforced server-side. |
 | Catalog | Partial | Product list/read and product image-cleanup operations are surfaced. No catalog moderation/status workflow or category/brand/campaign management. |
-| Orders | Partial | List and permitted order-status transitions are surfaced. No filtering/pagination and no refund actions in UI. |
-| Refunds | Not implemented in UI | Backend supports admin full-refund create/detail/refresh and audit history. |
+| Orders | Partial | List and permitted order-status transitions are surfaced. No filtering/pagination; Phase 6 return approval invokes the existing full-refund path and exposes refund reconciliation. |
+| Coupons and returns | Partial | Admin can create/edit/activate coupons, review customer return requests, approve/reject with reasons, and refresh supported Razorpay refund statuses. |
 | Users, roles and auditability | Not implemented | No customer/account management or generic audit/permissions UI; only feature-specific cleanup/refund audits exist. |
 
 ## AI and personalization
@@ -52,7 +52,7 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 - Backend: FastAPI, Pydantic, SQLAlchemy and PostgreSQL; Razorpay payments; Cloudinary product image storage.
 - API truth, Phase 2 data limits and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
 - Implementation order, dependencies, risks and testing approach: [frontend-implementation-roadmap.md](./frontend-implementation-roadmap.md).
-- Existing backend test coverage is focused on product image handling/cleanup and refund service. Frontend has lint, TypeScript and build checks; no frontend automated test runner was present at audit time.
+- Backend tests cover product image handling/cleanup, refund service, wishlists, and Phase 6 services/routes. Frontend has lint, TypeScript and build checks; no frontend automated test runner is present.
 
 ## Phase 3 catalog discovery
 
@@ -80,3 +80,16 @@ All future AI capabilities are **not implemented**: conversational shopping, sem
 - Added the manual PostgreSQL migration `backend/migrations/2026_12_08_add_customer_wishlists.sql` and rollback script. Startup `create_all` excludes both new tables; operators must apply the migration explicitly before deploying the wishlist routes.
 - Verification: 78 backend tests passed; frontend lint, TypeScript, and production build pass. Browser smoke checks verified guest rendering, sync failure retention/retry, successful account sync, account-switch protection, list create/rename/copy/move/remove, no page errors, one shared header/footer, and no horizontal overflow at 360px. Browser API calls used temporary mock data; no real user or database was changed.
 - Remaining: apply and validate the migration against the target PostgreSQL environment; recently viewed sync, product comparison, saved addresses, and recommendations still need separate contracts and implementation.
+
+## Phase 6 reviews, offers, returns and notifications
+
+- Implemented customer review listing and create/edit/delete using verified-purchase eligibility; ratings and text are supplied by the backend and displayed without fabricated values.
+- Implemented checkout coupon validation and preview. Order creation submits the selected coupon code for server-side revalidation and final amount calculation.
+- Coupon quota is reserved atomically at order creation and counts against global/per-customer limits; it is recorded as redeemed only after captured payment. Cancellation releases a reservation only when the order is safely cancellable before a Razorpay order exists. Provider orders awaiting payment retain their reservation.
+- Implemented owner-only internal order status timelines, return request creation/history, and customer in-app notifications with read/unread state and pagination.
+- A customer may resubmit a rejected return while the seven-day eligibility window remains open; rejected request history is preserved.
+- Implemented admin coupon create/edit/activate and return approval/rejection/refund-status refresh. Backend authorization remains authoritative for all protected operations.
+- Added Phase 6 API routes and SQLAlchemy models for reviews, coupons/redemptions, order status events, customer notifications and return requests. Existing Razorpay full-order refund operations are reused; no partial refund support was added.
+- Database status: Phase 6 migration `backend/migrations/2026_12_08_add_phase6_customer_commerce.sql` and Phase 5 wishlist migration remain unapplied locally. Phase 6 is independent of wishlist tables. No migration was applied to local or production data/schema during this implementation.
+- Verification: 94 backend tests passed; frontend ESLint, TypeScript and production build passed. Browser smoke verified protected-page redirect, shared header/footer uniqueness and 360px no-overflow. Authenticated mutations were not tested against a real account. The frontend repository has no automated test runner.
+- Remaining: apply and validate each relevant additive SQL migration in the target PostgreSQL environment before enabling its API; add browser automation with test credentials; no carrier/email/SMS integration, legacy delivery-date backfill, partial returns, or recommendation service.

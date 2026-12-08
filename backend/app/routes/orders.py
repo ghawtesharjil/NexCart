@@ -1,11 +1,26 @@
 
 from decimal import Decimal
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.coupon_service import (
+    release_coupon_reservation,
+    validate_coupon_for_customer,
+)
 from app.database import get_db
-from app.models import Cart, CartItem, Order, OrderItem, Product, User
+from app.core.notification_service import create_notification
+from app.models import (
+    Cart,
+    CartItem,
+    CouponRedemption,
+    Order,
+    OrderItem,
+    OrderStatusEvent,
+    Product,
+    User,
+)
 from app.core.dependencies import (
     get_current_customer,
     get_approved_vendor,
@@ -19,6 +34,7 @@ from app.schemas import (
     OrderCreate,
     OrderResponse,
     OrderStatusUpdate,
+    OrderTrackingResponse,
     VendorOrderResponse
 )
 
@@ -172,10 +188,24 @@ def create_order(
                 "line_total": line_total
             })
 
+        coupon = None
+        discount_amount = Decimal("0.00")
+        if order_data.coupon_code:
+            coupon, discount_amount = validate_coupon_for_customer(
+                db,
+                customer_id=current_user.id,
+                code=order_data.coupon_code,
+                subtotal=total_amount,
+                lock=True,
+            )
+
         new_order = Order(
             user_id=current_user.id,
             shipping_address=order_data.shipping_address,
-            total_amount=total_amount,
+            subtotal_amount=total_amount,
+            discount_amount=discount_amount,
+            coupon_code=coupon.code if coupon else None,
+            total_amount=total_amount - discount_amount,
             status="pending",
             payment_status="pending"
         )
@@ -200,6 +230,32 @@ def create_order(
 
         for cart_item in cart_items:
             db.delete(cart_item)
+
+        db.add(
+            OrderStatusEvent(
+                order_id=new_order.id,
+                previous_status=None,
+                new_status="pending",
+            )
+        )
+        create_notification(
+            db,
+            user_id=current_user.id,
+            category="order",
+            title="Order placed",
+            body=f"Your order #{new_order.id} has been placed.",
+            order_id=new_order.id,
+        )
+        if coupon is not None:
+            db.add(
+                CouponRedemption(
+                    coupon_id=coupon.id,
+                    user_id=current_user.id,
+                    order_id=new_order.id,
+                    discount_amount=discount_amount,
+                    status="reserved",
+                )
+            )
 
         db.commit()
         db.refresh(new_order)
@@ -262,6 +318,41 @@ def get_order_details(
     return order
 
 
+@router.get(
+    "/{order_id}/tracking",
+    response_model=OrderTrackingResponse,
+)
+def get_order_tracking(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_customer),
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.user_id == current_user.id,
+        )
+        .first()
+    )
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+    return {
+        "order_id": order.id,
+        "current_status": order.status,
+        "delivered_at": order.delivered_at,
+        "events": (
+            db.query(OrderStatusEvent)
+            .filter(OrderStatusEvent.order_id == order.id)
+            .order_by(OrderStatusEvent.created_at.asc(), OrderStatusEvent.id.asc())
+            .all()
+        ),
+    }
+
+
 # --------------------------------
 # Customer: Cancel Own Order
 # --------------------------------
@@ -318,6 +409,7 @@ def cancel_order(
 
     try:
         _restore_order_stock(db, order)
+        release_coupon_reservation(db, order.id)
         order.status = "cancelled"
 
         db.commit()
@@ -471,8 +563,31 @@ def update_order_status(
 
         if status_data.status == "cancelled":
             _restore_order_stock(db, order)
+            release_coupon_reservation(db, order.id)
 
+        previous_status = order.status
         order.status = status_data.status
+        if status_data.status == "delivered":
+            order.delivered_at = datetime.now(timezone.utc)
+        db.add(
+            OrderStatusEvent(
+                order_id=order.id,
+                previous_status=previous_status,
+                new_status=status_data.status,
+                actor_user_id=current_user.id,
+            )
+        )
+        create_notification(
+            db,
+            user_id=order.user_id,
+            category="order",
+            title="Order status updated",
+            body=(
+                f"Order #{order.id} is now "
+                f"{status_data.status.replace('_', ' ')}."
+            ),
+            order_id=order.id,
+        )
 
         db.commit()
         db.refresh(order)

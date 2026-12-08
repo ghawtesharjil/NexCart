@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { CancelOrderButton } from "@/components/orders/cancel-order-button";
 import { useOrderSession } from "@/components/orders/order-session-provider";
 import { OrderSummary } from "@/components/orders/order-summary";
+import { OrderActivity } from "@/components/orders/order-activity";
 import { PayNowButton } from "@/components/orders/pay-now-button";
 import { ReorderOrderButton } from "@/components/orders/reorder-order-button";
 import { Card } from "@/components/ui/card";
@@ -371,6 +372,13 @@ export function OrderDetails({ orderId }: { orderId: string }) {
             />
           ) : null}
         </OrderSummary>
+        {stateMatchesCurrentCustomer &&
+        state.status === "loaded" &&
+        authStatus === "authenticated" &&
+        user?.role === "customer" &&
+        user.id === displayOrder.user_id ? (
+          <OrderActivity order={displayOrder} />
+        ) : null}
         {authStatus !== "authenticated" ? (
           <Link
             href="/login"

@@ -7,6 +7,7 @@ export type OrderStatus =
 
 export interface OrderCreate {
   shipping_address: string;
+  coupon_code?: string | null;
 }
 
 export interface OrderItemResponse {
@@ -23,10 +24,15 @@ export interface OrderResponse {
   user_id: number;
   shipping_address: string;
   total_amount: string;
+  subtotal_amount: string;
+  discount_amount: string;
+  coupon_code: string | null;
   status: string;
   payment_status: string;
   customer_can_cancel: boolean;
   created_at: string;
+  delivered_at: string | null;
+  customer_can_request_return: boolean;
   items: OrderItemResponse[];
 }
 

@@ -2,7 +2,14 @@ from datetime import datetime
 from pydantic import EmailStr
 from typing import Literal
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 from typing import Optional
 from decimal import Decimal
 
@@ -263,12 +270,256 @@ class WishlistMergeResponse(BaseModel):
     unavailable_product_ids: list[int]
 
 
+class ProductReviewCreate(BaseModel):
+    product_id: StrictInt = Field(gt=0)
+    rating: int = Field(ge=1, le=5)
+    body: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("body")
+    @classmethod
+    def normalize_review_body(cls, value: str) -> str:
+        body = value.strip()
+        if not body:
+            raise ValueError("Review text cannot be blank.")
+        return body
+
+
+class ProductReviewUpdate(BaseModel):
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    body: Optional[str] = Field(default=None, min_length=1, max_length=2000)
+
+    @field_validator("body")
+    @classmethod
+    def normalize_review_body(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        body = value.strip()
+        if not body:
+            raise ValueError("Review text cannot be blank.")
+        return body
+
+    @model_validator(mode="after")
+    def require_review_changes(self):
+        if self.rating is None and self.body is None:
+            raise ValueError("Provide a rating or review text to update.")
+        return self
+
+
+class ProductReviewResponse(BaseModel):
+    id: int
+    product_id: int
+    rating: int = Field(ge=1, le=5)
+    body: str
+    verified_purchase: bool = True
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProductReviewListResponse(BaseModel):
+    items: list[ProductReviewResponse]
+    average_rating: Optional[Decimal] = None
+    total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)
+    total_pages: int = Field(ge=1)
+
+
+class CouponCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$")
+    discount_type: Literal["fixed", "percentage"]
+    discount_value: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    minimum_subtotal: Decimal = Field(default=Decimal("0"), ge=0, max_digits=10, decimal_places=2)
+    starts_at: datetime
+    expires_at: Optional[datetime] = None
+    max_redemptions: Optional[int] = Field(default=None, ge=1)
+    per_customer_limit: int = Field(default=1, ge=1)
+    is_active: bool = True
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def normalize_coupon_code(cls, value: str) -> str:
+        return value.strip().upper()
+
+    @field_validator("starts_at", "expires_at")
+    @classmethod
+    def require_timezone_aware_coupon_dates(
+        cls,
+        value: Optional[datetime],
+    ) -> Optional[datetime]:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("Coupon dates must include a timezone.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_coupon_rules(self):
+        if self.discount_type == "percentage" and self.discount_value > 100:
+            raise ValueError("Percentage discounts cannot exceed 100.")
+        if self.expires_at is not None and self.expires_at <= self.starts_at:
+            raise ValueError("Coupon expiry must be after its start date.")
+        return self
+
+
+class CouponUpdate(CouponCreate):
+    pass
+
+
+class CouponActiveUpdate(BaseModel):
+    is_active: bool
+
+
+class CouponResponse(BaseModel):
+    id: int
+    code: str
+    discount_type: Literal["fixed", "percentage"]
+    discount_value: Decimal
+    minimum_subtotal: Decimal
+    starts_at: datetime
+    expires_at: Optional[datetime] = None
+    max_redemptions: Optional[int] = None
+    per_customer_limit: int
+    is_active: bool
+    redemption_count: int = Field(ge=0)
+    reservation_count: int = Field(ge=0)
+    created_at: datetime
+    updated_at: datetime
+
+
+class CouponValidationRequest(BaseModel):
+    code: str = Field(min_length=3, max_length=32)
+
+    @field_validator("code")
+    @classmethod
+    def normalize_coupon_code(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if not normalized:
+            raise ValueError("Coupon code cannot be blank.")
+        return normalized
+
+
+class CouponValidationResponse(BaseModel):
+    code: str
+    subtotal_amount: Decimal
+    discount_amount: Decimal
+    total_amount: Decimal
+
+
+class ReturnRequestCreate(BaseModel):
+    order_id: StrictInt = Field(gt=0)
+    reason: str = Field(min_length=3, max_length=80)
+    details: str = Field(min_length=10, max_length=2000)
+
+    @field_validator("reason", "details")
+    @classmethod
+    def trim_return_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Return request details cannot be blank.")
+        return normalized
+
+
+class ReturnRequestDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+    rejection_reason: Optional[str] = Field(default=None, min_length=5, max_length=500)
+
+    @field_validator("rejection_reason")
+    @classmethod
+    def normalize_rejection_reason(
+        cls,
+        value: Optional[str],
+    ) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("A rejection reason cannot be blank.")
+        return normalized
+
+    @model_validator(mode="after")
+    def require_rejection_reason(self):
+        if self.decision == "reject" and self.rejection_reason is None:
+            raise ValueError("A reason is required when rejecting a return.")
+        if self.decision == "approve" and self.rejection_reason is not None:
+            raise ValueError("Do not provide a rejection reason when approving.")
+        return self
+
+
+class ReturnPaymentRefundResponse(BaseModel):
+    amount: int
+    currency: str
+    status: Literal["pending", "processed", "failed", "unknown"]
+    created_at: datetime
+    processed_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReturnRequestResponse(BaseModel):
+    id: int
+    order_id: int
+    status: Literal[
+        "pending",
+        "refund_pending",
+        "refunded",
+        "refund_failed",
+        "rejected",
+    ]
+    reason: str
+    details: str
+    rejection_reason: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    decided_at: Optional[datetime] = None
+    payment_refund: Optional[ReturnPaymentRefundResponse] = None
+
+
+class OrderStatusEventResponse(BaseModel):
+    id: int
+    previous_status: Optional[str] = None
+    new_status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OrderTrackingResponse(BaseModel):
+    order_id: int
+    current_status: str
+    delivered_at: Optional[datetime] = None
+    events: list[OrderStatusEventResponse]
+
+
+class NotificationResponse(BaseModel):
+    id: int
+    category: Literal["order", "return", "refund"]
+    title: str
+    body: str
+    order_id: Optional[int] = None
+    created_at: datetime
+    read_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NotificationListResponse(BaseModel):
+    items: list[NotificationResponse]
+    unread_count: int = Field(ge=0)
+    next_cursor: Optional[int] = None
+
+
 # -----------------------------
 # Order Schemas
 # -----------------------------
 
 class OrderCreate(BaseModel):
     shipping_address: str = Field(min_length=10, max_length=1000)
+    coupon_code: Optional[str] = Field(default=None, min_length=3, max_length=32)
+
+    @field_validator("coupon_code")
+    @classmethod
+    def normalize_coupon_code(cls, value: Optional[str]) -> Optional[str]:
+        return value.strip().upper() if value is not None else None
 
 
 class OrderItemResponse(BaseModel):
@@ -324,10 +575,15 @@ class OrderResponse(BaseModel):
     user_id: int
     shipping_address: str
     total_amount: Decimal
+    subtotal_amount: Decimal = Decimal("0.00")
+    discount_amount: Decimal = Decimal("0.00")
+    coupon_code: Optional[str] = None
     status: str
     payment_status: str
     customer_can_cancel: bool
     created_at: datetime
+    delivered_at: Optional[datetime] = None
+    customer_can_request_return: bool = False
     has_payment_session: bool
     razorpay_payment_id: Optional[str] = None
     items: list[OrderItemResponse]

@@ -50,6 +50,31 @@ All routes below require an active customer Bearer token and enforce list owners
 | `POST` | `/wishlists/{wishlist_id}/items/{product_id}/move` | Customer (owner only) | Moves an item to another owned list; body `{target_wishlist_id}`. Existing target duplicates are handled without duplication. |
 | `POST` | `/wishlists/merge` | Customer | Merges `{product_ids}` into the default list. Returns accepted and unavailable IDs; duplicate IDs are deduplicated. The frontend keeps the guest record until this response confirms the merge. |
 
+## Phase 6 customer reviews, offers, returns and notifications
+
+| Method | Path | Access | Frontend status / contract notes |
+|---|---|---|---|
+| `GET` | `/products/{product_id}/reviews?page=&page_size=` | Public | Implemented. Paginated `{items,average_rating,total,page,page_size,total_pages}`. Review items include `rating`, `body`, `verified_purchase`, and timestamps. |
+| `GET` | `/reviews/my?product_id=` | Active customer | Implemented. Returns the caller's review or `null`; review ownership is enforced. |
+| `POST` | `/reviews` | Active customer | Implemented. Body `{product_id,rating,body}`. Backend enforces one review per customer/product and a delivered purchase. |
+| `PATCH` | `/reviews/{review_id}` | Active customer (author only) | Implemented. Body may update `rating` and/or `body`. |
+| `DELETE` | `/reviews/{review_id}` | Active customer (author only) | Implemented; returns `204`. |
+| `POST` | `/coupons/validate` | Active customer | Implemented at checkout. Body `{code}`; checks current cart subtotal, coupon period, minimum, global and per-customer limits. Returns `{code,subtotal_amount,discount_amount,total_amount}`. Validation is a preview; order creation revalidates and reserves quota. |
+| `POST` | `/returns/` | Active customer (order owner) | Implemented. Body `{order_id,reason,details}`. Only paid/delivered orders within seven calendar days of delivery are eligible; a new request is allowed after rejection while the order remains eligible. |
+| `GET` | `/returns/my` | Active customer | Implemented. Lists only the caller's return requests. |
+| `GET` | `/orders/{order_id}/tracking` | Active customer (order owner) | Implemented. Returns current status, `delivered_at`, and internal status-transition events; no carrier events or delivery estimates. |
+| `GET` | `/notifications/my?limit=&before_id=` | Active customer | Implemented. Returns `{items,unread_count,next_cursor}` for in-app notifications. |
+| `PATCH` | `/notifications/{notification_id}/read` | Active customer (owner only) | Implemented; marks one notification read. |
+| `POST` | `/notifications/read-all` | Active customer | Implemented; returns `204`. |
+| `GET` | `/admin/coupons?limit=` | Admin | Implemented. Returns up to 100 coupons by default, including separate `redemption_count` (captured/paid) and `reservation_count` (pending orders) values. |
+| `POST` | `/admin/coupons` | Admin | Implemented. Creates an admin-managed fixed INR or percentage coupon with timezone-aware validity, minimum subtotal and redemption limits. |
+| `PUT` | `/admin/coupons/{coupon_id}` | Admin | Implemented. Updates coupon rules. |
+| `PATCH` | `/admin/coupons/{coupon_id}/active` | Admin | Implemented. Body `{is_active}`. |
+| `GET` | `/returns/admin/all` | Admin | Implemented. Lists return requests for review. |
+| `PATCH` | `/returns/admin/{request_id}` | Admin | Implemented. Body `{decision:"approve"}` or `{decision:"reject",rejection_reason}`. Approval initiates the existing full-order Razorpay refund workflow. |
+| `POST` | `/returns/admin/{request_id}/refund/refresh` | Admin | Implemented. Reconciles an eligible return's refund with Razorpay; provider failures are surfaced and can be retried/reconciled. |
+| `GET` | `/payments/refunds/my` | Active customer | Implemented in the frontend API wrapper for customer refund history; return details also expose the associated refund status. |
+
 ## Customer cart, orders and payments
 
 | Method | Path | Access | Frontend status / contract notes |
@@ -59,13 +84,19 @@ All routes below require an active customer Bearer token and enforce list owners
 | `PUT` | `/cart/items/{item_id}` | Customer | Implemented. Body: positive quantity. |
 | `DELETE` | `/cart/items/{item_id}` | Customer | Implemented. Removes caller's item. |
 | `DELETE` | `/cart/` | Customer | Backend route exists; current cart UI exposes clear-cart action. |
-| `POST` | `/orders/` | Customer | Implemented. Creates order from cart and decrements stock; body has `shipping_address`. |
+| `POST` | `/orders/` | Customer | Implemented. Creates order from cart and decrements stock; body has `shipping_address` and optional `coupon_code`. Coupon rules are revalidated and subtotal/discount/coupon code are stored on the order. |
 | `GET` | `/orders/my` | Customer | Implemented. Customer order history. |
 | `GET` | `/orders/{order_id}` | Customer (owner only) | Implemented. Order details; non-owned orders return 404. |
+| `GET` | `/orders/{order_id}/tracking` | Customer (owner only) | Implemented; see the Phase 6 customer contract table. |
 | `POST` | `/orders/{order_id}/cancel` | Customer (owner only) | Implemented; pending, unpaid, no-provider-order conditions enforced by backend. |
 | `POST` | `/payments/orders/{order_id}` | Customer (owner only) | Implemented. Creates/reuses Razorpay order; public test key ID is returned. |
 | `POST` | `/payments/verify` | Customer (owner only) | Implemented. Backend verifies signature/provider payment, amount, INR currency and captured status. |
-| `GET` | `/payments/refunds/my` | Customer | Backend route exists; no frontend service or screen currently consumes it. Returns refund records for caller's orders. |
+| `GET` | `/payments/refunds/my` | Customer | Frontend wrapper available; returns refund records for caller's orders. |
+
+Order responses additionally include `subtotal_amount`, `discount_amount`,
+`coupon_code`, `delivered_at`, and `customer_can_request_return`. The return
+eligibility flag is backend-calculated and the API rechecks eligibility when a
+request is submitted.
 
 ## Vendor orders, administration and refunds
 
@@ -84,12 +115,12 @@ All routes below require an active customer Bearer token and enforce list owners
 
 ## Existing contract limits and missing APIs
 
-- No API is present for reviews/ratings, product comparison, saved addresses, coupons/offers, managed categories/brands/campaigns, recommendations, recently viewed persistence, shipment tracking, notifications, customer return requests, or price alerts. Persistent customer wishlists and multiple lists were added in Phase 5.
+- No API is present for product comparison, saved addresses, managed categories/brands/campaigns, personalized recommendations, recently viewed persistence, carrier shipment tracking, partial returns/refunds, or price alerts. Phase 6 adds verified-purchase reviews, coupon rules, internal order status history, full-order customer return requests and in-app notifications.
 - Catalog filtering currently supports free-text search, exact category, price range, stock availability, sorting, pagination, and batches of product IDs. Faceted counts, structured taxonomy, and merchandising/ranking signals remain unavailable.
 - Vendor orders cannot be advanced by the vendor; only admin status update exists. There are no vendor analytics or return-management routes.
 - Admin routes do not provide customer listing/deactivation, category/brand/campaign management, general product moderation, or generic audit-log access. Refund and image-cleanup audit data are feature-specific.
-- Refund operations support one full INR refund per order, initiated by an admin. There is no customer refund request/eligibility endpoint, partial refund contract, return workflow or webhook endpoint.
-- Product schemas have one optional image URL and no variant, brand, structured category or review model.
+- Refund operations support one full INR refund per order. Phase 6 return approval invokes that existing flow; partial refunds and payment-provider webhooks remain unavailable.
+- Product schemas have one optional image URL and no variant, brand, or structured category model. Phase 6 adds a separate verified-purchase review model.
 - Authentication has no refresh, server logout/revocation or cookie-session endpoint. Browser session storage is a frontend implementation detail and is not a backend cookie contract.
 - `backend/app/main.py` currently permits localhost CORS origins only. Production origins need explicit configuration.
 
@@ -113,7 +144,7 @@ The product detail page reads `GET /products/{product_id}` and uses the existing
 
 Add to cart delegates to the existing authenticated customer cart operation; Buy Now uses that same mutation and enters the existing checkout route only on success. Wishlist and recently viewed behavior continue to persist product IDs in browser-local storage. No endpoint, database model, migration, or backend route was added for this phase.
 
-Missing contracts remain for public seller profiles, multiple product images, variants, original/list prices and discounts, ratings/reviews, structured comparison attributes, delivery estimates/pincode checks, recommendations, and customer return requests. A product not found by the API becomes the route's custom not-found UI. Since the dynamic lookup runs beneath Suspense, Next.js streams the response as HTTP 200 with a `noindex` directive; the backend still returns HTTP 404 for the missing product.
+Missing contracts remain for public seller profiles, multiple product images, variants, original/list prices and discounts, structured comparison attributes, delivery estimates/pincode checks, and recommendations. Reviews and customer returns are documented in the Phase 6 table. A product not found by the API becomes the route's custom not-found UI. Since the dynamic lookup runs beneath Suspense, Next.js streams the response as HTTP 200 with a `noindex` directive; the backend still returns HTTP 404 for the missing product.
 
 ## Phase 5 persistent wishlist integration
 
@@ -122,3 +153,43 @@ The frontend consumes the customer-only routes in the [Customer wishlists](#cust
 Guest-to-account merge accepts 1–500 positive strict integer IDs. The response includes the resulting default `wishlist`, `accepted_product_ids`, and `unavailable_product_ids`. The frontend binds the pending guest IDs to the customer ID observed at sync time, retains them on failure, and does not send a pending merge belonging to a different customer.
 
 Database rollout is manual: apply the forward SQL migration before serving these routes. The app excludes wishlist tables from startup `create_all`; no automatic schema creation or real-database migration was performed as part of frontend verification. Recently viewed synchronization remains unsupported and device-local.
+
+## Phase 6 database rollout
+
+Phase 6 adds order subtotal/discount/coupon/delivery columns and tables for
+reviews, coupons/redemptions, order status events, customer notifications and
+return requests. The forward migration is
+`backend/migrations/2026_12_08_add_phase6_customer_commerce.sql`; startup
+`create_all` deliberately excludes these tables. It does not depend on the
+Phase 5 wishlist tables or migration
+`backend/migrations/2026_12_08_add_customer_wishlists.sql`.
+
+The repository has no Alembic configuration, migration runner or schema
+version ledger. Neither migration has been applied to the local PostgreSQL
+database. Before enabling these APIs in any environment, take and verify a
+database backup, inspect the current schema and migration history, review the
+SQL, and use an operator-controlled PostgreSQL-compatible connection string
+from the environment/secret manager. For the Phase 6 migration, the manual
+transactional command is:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_08_add_phase6_customer_commerce.sql"
+```
+
+`MIGRATION_DATABASE_URL` must be a PostgreSQL connection string accepted by
+`psql`; do not print or commit it. The SQL backfills only the newly added
+`orders.subtotal_amount` column from the existing order total. It does not
+change existing order totals or statuses, and does not fabricate delivery
+dates or historical status events. Verify the resulting schema and row counts
+before deploying the new application code. The rollback script drops Phase 6
+data and must not be used without explicit approval and a recovery plan.
+
+Coupon quota is reserved in the same transaction as order creation and counts
+against both global and per-customer limits. The reservation becomes a
+redemption only after captured payment is verified. A cancellable unpaid order
+releases its reservation; an order with a Razorpay order retains the reservation
+while payment may still complete. There is no automatic expiration or provider
+webhook, so pending provider orders can retain a quota slot until resolved.
+Coupon admin responses report reservations separately from paid redemptions.
+Rejected return requests remain in history, while a partial unique constraint
+allows a replacement request during the remaining eligibility window.

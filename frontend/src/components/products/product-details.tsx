@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AddToCartButton } from "@/components/cart/add-to-cart-button";
 import { ProductImageGallery } from "@/components/products/product-image-gallery";
+import { ProductReviews } from "@/components/products/product-reviews";
 import { ProductWishlistButton } from "@/components/products/product-wishlist-button";
 import { useProductPreferences } from "@/components/products/product-preferences-provider";
 import { Button } from "@/components/ui/button";
@@ -162,6 +163,7 @@ export function ProductDetails({
       : 1;
 
   return (
+    <div className="grid gap-12">
     <article className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-12">
       <ProductImageGallery
         images={
@@ -282,5 +284,7 @@ export function ProductDetails({
         </div>
       </div>
     </article>
+    <ProductReviews productId={product.id} />
+    </div>
   );
 }

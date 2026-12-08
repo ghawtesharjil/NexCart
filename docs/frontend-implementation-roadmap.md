@@ -28,7 +28,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 | 3. Advanced catalog search and browsing | **Implemented in milestone 3.** Server-side search, category/price/stock filters, sorting, URL-shareable pagination, derived category counts, accessible suggestions, and efficient product-ID resolution. | Adds public `/products/catalog` and `/products/categories`; legacy `/products` is retained unchanged. Category names remain free-form strings; no taxonomy, facets, brand or merchandising fields are introduced. |
 | 4. Product detail experience | **Implemented for the current API contract.** Server-rendered product details, accessible single-image zoom, product metadata, category-based related listings, local wishlist/recent history, and existing cart/checkout actions. | Existing product has one optional `image_url`, price, stock and free-form category. Seller profiles, galleries, variants, brands and structured categories still require API/data contracts. |
 | 5. Customer shopping continuity | **Phase 5 implements customer-owned persistent wishlists, multiple lists, and guarded guest-to-account merge.** Recently viewed remains device-local; profile editing/addresses, comparison, and personalized recommendations remain incomplete. | The wishlist API and manual database migration are implemented. Address, comparison, and recommendation features still require their own contracts and data models. |
-| 6. Reviews, offers, returns and notifications | Verified-purchase reviews/ratings, coupon validation, return/refund request flow, tracking and customer notifications. Integrate existing full-refund status reads. | No review, coupon, return request, shipment tracking, notification or delivery-status API exists. Existing refund APIs only expose a customer refund list and admin full-refund operations; they are not a customer return workflow. Confirm policy and authorization before API design. |
+| 6. Reviews, offers, returns and notifications | **Implemented in milestone 6.** Verified-purchase reviews, coupon validation and checkout application, customer return requests, order status timelines, in-app notifications, admin coupon management, and admin return/refund reconciliation. | Uses the additive Phase 6 migration and existing full-order Razorpay refund flow. Phase 5 wishlist migration remains pending but is independent. Apply the Phase 6 migration before deploying its APIs; do not rely on startup `create_all`. |
 | 7. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
 | 8. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
 | 9. AI capabilities | Conversational assistant, semantic/visual search, review summaries, fashion/outfit suggestions and price alerts. | Requires product metadata/indexing, consent/data-retention decisions, model/provider architecture and dedicated APIs. None is present today. |
@@ -39,6 +39,7 @@ The current public product endpoint returns the full catalog; it has no server-s
 - **Auth storage:** The current provider stores a verified access token in `sessionStorage`. This is tab-scoped but readable by JavaScript and therefore exposed to XSS. There is no refresh, revocation or logout API. A future HttpOnly-cookie design requires backend support and CORS/CSRF decisions.
 - **Deployment/CORS:** Backend CORS currently allows localhost origins only. Add the deployed frontend origin through an explicit environment/deployment configuration before cross-origin production integration.
 - **Payments/refunds:** Razorpay verification is server-authoritative and currently client-triggered; no webhook or idempotency endpoint is present. Refund APIs implement a full refund, admin initiated, with persisted status/audit; no customer request, partial refund or return eligibility policy exists.
+- **Phase 6 rollout:** The Phase 6 SQL migration is additive but adds order columns, backfills only the new subtotal field from each existing order total, and creates new commerce tables. No local or production migration was applied. Confirm a verified backup and current schema before an operator applies it; the Phase 5 wishlist migration is separate.
 - **Schema rollout:** Plan additive migrations, backup and rollback for new models. Do not rely on `create_all` as a production migration strategy.
 - **Catalog trust and moderation:** Vendors can create/update their own listing; the current admin catalog view is not a moderation workflow. Product status, brand/category taxonomy and review state are not modeled.
 - **Operational completeness:** No frontend API origin is committed; configure `NEXT_PUBLIC_API_BASE_URL` per environment. Never expose backend secrets to browser code.
@@ -194,3 +195,37 @@ The current public product endpoint returns the full catalog; it has no server-s
 - Browser smoke checks verified guest rendering, failed-sync retention/retry, successful account sync, account-switch protection, list creation/renaming/copy/move/removal, no page errors, one shared header/footer, and no horizontal overflow at 360px. These checks used a temporary mock API and did not modify a real account or database.
 - The database migration has **not** been applied to a real database. Apply `backend/migrations/2026_12_08_add_customer_wishlists.sql` during deployment before enabling the wishlist endpoints; keep the rollback script available for the deployment recovery plan.
 - Recently viewed synchronization, product comparison, address book, and recommendations remain outside this milestone and need separate API/data contracts.
+
+## Milestone 6 delivered: reviews, offers, returns and notifications
+
+### Implemented scope and policies
+
+- Added customer-facing, verified-purchase review listing and create/edit/delete actions. The backend remains authoritative for delivered-order eligibility and the one-review-per-customer/product rule; reviews publish immediately.
+- Added coupon validation at checkout with a server-calculated preview. The order request includes the selected code and the backend revalidates it when creating the order; the displayed preview is not treated as a final charge.
+- Coupon quota is reserved atomically when an order is created, counted against global and per-customer limits, and marked redeemed only after Razorpay confirms a captured payment. Reservations are released when an eligible unpaid order is cancelled before a Razorpay order exists. A pending order with a provider order retains its reservation because payment may still complete; no automatic reservation expiry/webhook exists.
+- Added owner-only order status timelines and customer return requests. Returns are full-order requests for paid, delivered orders within seven calendar days of delivery, require admin approval, and use the existing full-order Razorpay refund operation.
+- A rejected return can be resubmitted while the order remains eligible; each prior decision remains in the admin/customer history.
+- Added an in-app notification center with unread count, read actions and cursor-based loading. No carrier, email or SMS integration was added.
+- Added admin coupon create/edit/activate controls and a return queue with approve/reject and refund-status refresh. Authorization and ownership are enforced by the backend as well as the frontend route guards.
+- Vendor/admin UI does not receive customer notification or return-request capabilities. Shipment status changes remain admin-only.
+
+### Files created and modified
+
+- Backend created: `backend/app/core/coupon_service.py`, `backend/app/core/notification_service.py`, `backend/app/core/return_service.py`, `backend/app/core/review_service.py`; Phase 6 route modules and focused service/route tests; forward and rollback SQL migration files.
+- Backend modified: `backend/app/main.py`, models, schemas, orders and payment/refund routes.
+- Frontend created: Phase 6 typed API wrappers/types, notification provider/center and route, product reviews, order activity/returns center and route, admin commerce management.
+- Frontend modified: root provider composition, shared header, checkout, product detail, order detail, admin dashboard, order types and endpoint constants.
+
+### Database and API rollout
+
+- `backend/migrations/2026_12_08_add_phase6_customer_commerce.sql` is **not applied**. Phase 5's `2026_12_08_add_customer_wishlists.sql` is also still pending. Phase 6 does not reference or depend on wishlist tables. Coupon redemptions distinguish pending reservations from paid redemptions; return requests use a partial unique index so a rejected request can be retried without losing history.
+- No migration runner or schema ledger is configured. Take and verify a database backup, inspect the target schema, and apply the reviewed Phase 6 SQL explicitly with a PostgreSQL client in a single transaction before deploying the Phase 6 API. The Phase 5 migration can be applied independently. Do not run the rollback on a live database without a separately approved data-recovery plan.
+- The new API paths and access rules are recorded in [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md). Deployment integration against PostgreSQL remains blocked on the approved migration; tests use isolated SQLite.
+
+### Verification and remaining limitations
+
+- Backend suite: 94 tests passed, including Phase 6 route and service coverage. Frontend ESLint, TypeScript validation and production build pass.
+- Browser smoke checks confirmed the guest homepage and protected-page redirect, exactly one shared header/footer, and no horizontal overflow at a 360px viewport. No customer mutation was run against a real account.
+- The repository has no frontend automated test runner. Authenticated browser workflows use no live test account; Phase 6 API behavior is covered by backend tests and frontend error/retry states.
+- No email/carrier notifications, partial refunds, free orders, legacy delivery-date fabrication, automatic reservation expiry, or personalized recommendations are implemented. Legacy orders without a trustworthy delivery timestamp are not return-eligible.
+- The pending wishlist and Phase 6 migrations must be applied explicitly in the intended environment. Neither was applied during this milestone.

@@ -1,6 +1,7 @@
 import { ApiError, apiClient } from "@/lib/api/client";
 import { ORDER_ENDPOINTS } from "@/lib/api/endpoints";
 import type { OrderCreate, OrderResponse } from "@/types/order";
+import type { OrderTracking } from "@/types/phase6";
 
 export const ORDER_CREATION_TIMEOUT_MS = 25_000;
 
@@ -60,13 +61,30 @@ export async function getOrderById(
   if (!Number.isSafeInteger(orderId) || orderId < 1) {
     throw new RangeError("Order ID must be a positive integer.");
   }
-
   return requireOrderResponse(
     await apiClient.get<OrderResponse>(ORDER_ENDPOINTS.byId(orderId), {
       accessToken,
       signal,
     }),
   );
+}
+
+export async function getOrderTracking(
+  accessToken: string,
+  orderId: number,
+  signal?: AbortSignal,
+): Promise<OrderTracking> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) {
+    throw new RangeError("Order ID must be a positive integer.");
+  }
+  const tracking = await apiClient.get<OrderTracking>(
+    `${ORDER_ENDPOINTS.byId(orderId)}/tracking`,
+    { accessToken, signal },
+  );
+  if (!tracking || !Array.isArray(tracking.events)) {
+    throw new Error("The tracking service did not return order history.");
+  }
+  return tracking;
 }
 
 export async function cancelOrder(
