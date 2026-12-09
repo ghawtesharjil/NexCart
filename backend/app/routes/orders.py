@@ -1,9 +1,9 @@
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.coupon_service import (
     release_coupon_reservation,
@@ -410,7 +410,24 @@ def cancel_order(
     try:
         _restore_order_stock(db, order)
         release_coupon_reservation(db, order.id)
+        previous_status = order.status
         order.status = "cancelled"
+        db.add(
+            OrderStatusEvent(
+                order_id=order.id,
+                previous_status=previous_status,
+                new_status=order.status,
+                actor_user_id=current_user.id,
+            )
+        )
+        create_notification(
+            db,
+            user_id=order.user_id,
+            category="order",
+            title="Order status updated",
+            body=f"Order #{order.id} is now cancelled.",
+            order_id=order.id,
+        )
 
         db.commit()
         db.refresh(order)
@@ -439,37 +456,78 @@ def get_vendor_orders(
         .join(OrderItem, OrderItem.order_id == Order.id)
         .join(Product, Product.id == OrderItem.product_id)
         .filter(Product.vendor_id == current_user.id)
+        .options(
+            selectinload(Order.items),
+            joinedload(Order.refund_operation),
+        )
         .distinct()
-        .order_by(Order.created_at.desc())
+        .order_by(Order.created_at.desc(), Order.id.desc())
         .all()
     )
 
-    results = []
+    product_ids = {
+        item.product_id
+        for order in orders
+        for item in order.items
+    }
+    products_by_id = {
+        product.id: product
+        for product in (
+            db.query(Product)
+            .filter(Product.id.in_(product_ids))
+            .all()
+            if product_ids
+            else []
+        )
+    }
 
+    results = []
     for order in orders:
+        order_items_subtotal = sum(
+            (item.line_total for item in order.items),
+            Decimal("0.00"),
+        )
+        sale_is_recognized = (
+            order.payment_status == "paid"
+            and order.status != "cancelled"
+            and (
+                order.refund_operation is None
+                or order.refund_operation.status != "processed"
+            )
+        )
         vendor_items = []
 
         for item in order.items:
-            product = (
-                db.query(Product)
-                .filter(Product.id == item.product_id)
-                .first()
-            )
+            product = products_by_id.get(item.product_id)
+            if product is None or product.vendor_id != current_user.id:
+                continue
 
-            if product and product.vendor_id == current_user.id:
-                vendor_items.append({
-                    "product_id": item.product_id,
-                    "product_name": item.product_name,
-                    "quantity": item.quantity,
-                    "unit_price": item.unit_price,
-                    "line_total": item.line_total
-                })
+            sales_revenue = Decimal("0.00")
+            if sale_is_recognized and order_items_subtotal > 0:
+                sales_revenue = (
+                    order.total_amount
+                    * item.line_total
+                    / order_items_subtotal
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+            vendor_items.append({
+                "product_id": item.product_id,
+                "product_name": item.product_name,
+                "quantity": item.quantity,
+                "unit_price": item.unit_price,
+                "line_total": item.line_total,
+                "units_sold": item.quantity if sale_is_recognized else 0,
+                "delivered_quantity": (
+                    item.quantity if order.status == "delivered" else 0
+                ),
+                "sales_revenue": sales_revenue,
+            })
 
         results.append({
             "order_id": order.id,
             "created_at": order.created_at,
             "status": order.status,
-            "items": vendor_items
+            "items": vendor_items,
         })
 
     return results

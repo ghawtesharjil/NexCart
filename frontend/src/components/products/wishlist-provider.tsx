@@ -942,7 +942,10 @@ function WishlistSession({
           signal,
         );
       } catch (error) {
-        if (customerId !== null) {
+        const requestWasAborted =
+          signal?.aborted ||
+          (error instanceof Error && error.name === "AbortError");
+        if (customerId !== null && !requestWasAborted) {
           handleServerError(error, customerId);
         }
         throw error;

@@ -23,13 +23,15 @@ export function CancelOrderButton({
   const requestInFlight = useRef(false);
 
   const canCancel = order.customer_can_cancel;
+  const hasUnresolvedPaymentSession =
+    order.status === "pending" &&
+    order.payment_status === "pending" &&
+    order.has_payment_session;
   const unavailableMessage =
     order.payment_status === "paid"
       ? "This order has already been paid and cannot be cancelled."
-      : order.status === "pending" &&
-          order.payment_status === "pending" &&
-          !canCancel
-        ? "Cancellation is unavailable because a payment attempt has already been initiated. Please check your payment status."
+      : hasUnresolvedPaymentSession
+        ? "Cancellation is unavailable because a Razorpay checkout session exists. While that session may still accept payment, cancelling locally could leave a captured payment without an active order."
         : null;
 
   if (

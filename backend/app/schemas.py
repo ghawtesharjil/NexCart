@@ -327,7 +327,11 @@ class ProductReviewListResponse(BaseModel):
 
 
 class CouponCreate(BaseModel):
-    code: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$")
+    code: str = Field(
+        min_length=3,
+        max_length=32,
+        pattern=r"^[A-Z0-9][A-Z0-9_-]{2,31}$",
+    )
     discount_type: Literal["fixed", "percentage"]
     discount_value: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     minimum_subtotal: Decimal = Field(default=Decimal("0"), ge=0, max_digits=10, decimal_places=2)
@@ -534,6 +538,7 @@ class OrderItemResponse(BaseModel):
 
 
 class OrderRefundResponse(BaseModel):
+    id: int
     payment_id: str
     razorpay_refund_id: Optional[str] = None
     amount: int
@@ -560,7 +565,6 @@ class PaymentRefundAuditResponse(BaseModel):
 
 
 class AdminPaymentRefundResponse(OrderRefundResponse):
-    id: int
     order_id: int
     initiated_by_admin_id: Optional[int] = None
     last_error_code: Optional[str] = None
@@ -575,8 +579,8 @@ class OrderResponse(BaseModel):
     user_id: int
     shipping_address: str
     total_amount: Decimal
-    subtotal_amount: Decimal = Decimal("0.00")
-    discount_amount: Decimal = Decimal("0.00")
+    subtotal_amount: Optional[Decimal] = None
+    discount_amount: Optional[Decimal] = None
     coupon_code: Optional[str] = None
     status: str
     payment_status: str
@@ -607,6 +611,9 @@ class VendorOrderItemResponse(BaseModel):
     quantity: int
     unit_price: Decimal
     line_total: Decimal
+    units_sold: int
+    delivered_quantity: int
+    sales_revenue: Decimal
 
 
 class VendorOrderResponse(BaseModel):

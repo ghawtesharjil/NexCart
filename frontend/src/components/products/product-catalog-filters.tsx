@@ -36,8 +36,8 @@ export function ProductCatalogFilters({
   const stockId = useId();
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
+      <div className="grid min-w-0 gap-2">
         <label
           className="text-sm font-medium text-foreground"
           htmlFor={categoryId}
@@ -45,7 +45,7 @@ export function ProductCatalogFilters({
           Category
         </label>
         <select
-          className="min-h-11 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+          className="block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
           id={categoryId}
           onChange={(event) => onCategoryChange(event.target.value)}
           value={category}
@@ -59,13 +59,14 @@ export function ProductCatalogFilters({
         </select>
       </div>
 
-      <fieldset className="grid gap-3">
+      <fieldset className="grid min-w-0 gap-3">
         <legend className="text-sm font-medium text-foreground">
           Price range (INR)
         </legend>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <Input
             id={`${categoryId}-minimum`}
+            className="min-w-0"
             label="Minimum"
             max={MAX_CATALOG_PRICE}
             min="0"
@@ -77,6 +78,7 @@ export function ProductCatalogFilters({
           />
           <Input
             id={`${categoryId}-maximum`}
+            className="min-w-0"
             label="Maximum"
             max={MAX_CATALOG_PRICE}
             min="0"
@@ -94,12 +96,12 @@ export function ProductCatalogFilters({
         ) : null}
       </fieldset>
 
-      <div className="grid gap-2">
+      <div className="grid min-w-0 gap-2">
         <label className="text-sm font-medium text-foreground" htmlFor={stockId}>
           Availability
         </label>
         <select
-          className="min-h-11 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+          className="block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
           id={stockId}
           onChange={(event) => {
             const value = event.target.value;

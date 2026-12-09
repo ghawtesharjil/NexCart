@@ -2,11 +2,8 @@
 
 import { useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { ProductImage } from "@/components/products/product-image";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { formatProductPrice } from "@/lib/format-product-price";
-import type { ProductResponse } from "@/types/product";
 
 const slides = [
   {
@@ -17,7 +14,6 @@ const slides = [
     action: "Explore products",
     href: "/products",
     accent: "bg-[#eaf4ed]",
-    motif: "Find your next favourite.",
   },
   {
     eyebrow: "A marketplace with people behind it",
@@ -27,7 +23,6 @@ const slides = [
     action: "Discover NexCart",
     href: "/about",
     accent: "bg-[#f1f2e8]",
-    motif: "Shop independent.",
   },
   {
     eyebrow: "Make room for good things",
@@ -37,15 +32,126 @@ const slides = [
     action: "Browse categories",
     href: "#shop-by-category",
     accent: "bg-[#eaf0f4]",
-    motif: "A little closer.",
   },
 ];
 
-export function HomepageHero({
-  featuredProduct,
-}: {
-  featuredProduct?: ProductResponse;
-}) {
+function MarketplaceVisual() {
+  return (
+    <div
+      aria-label="NexCart marketplace highlights"
+      className="relative mx-auto w-full max-w-[30rem]"
+      role="img"
+    >
+      <div
+        aria-hidden="true"
+        className="absolute -inset-x-3 inset-y-4 rotate-[-4deg] rounded-[2rem] bg-[#b9d8c4] sm:-inset-x-5"
+      />
+      <div className="relative isolate overflow-hidden rounded-[2rem] bg-[#14251e] p-6 text-white shadow-[0_30px_70px_-38px_rgba(23,36,31,0.65)] sm:p-8">
+        <div
+          aria-hidden="true"
+          className="absolute -right-20 -top-24 h-64 w-64 rounded-full border-[34px] border-[#9bd4ad]/15"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#9bd4ad]/10 blur-2xl"
+        />
+        <div className="relative flex items-center justify-between gap-4">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-xl font-bold text-[#14251e]">
+            N
+          </span>
+          <span className="rounded-full border border-white/20 px-3 py-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-white/75">
+            The NexCart marketplace
+          </span>
+        </div>
+
+        <div className="relative mt-9">
+          <p className="text-sm font-semibold text-[#9bd4ad]">
+            Independent sellers. Everyday discoveries.
+          </p>
+          <p className="mt-2 max-w-sm text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">
+            Good things, from people who care.
+          </p>
+        </div>
+
+        <div className="relative mt-7 grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="rounded-2xl bg-[#eaf4ed] p-4 text-[#19372a] sm:p-5">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c9e2d0]"
+            >
+              <svg
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.7"
+                viewBox="0 0 24 24"
+              >
+                <path d="M4 8.5h16l-1.2 11H5.2L4 8.5Z" />
+                <path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3" />
+              </svg>
+            </span>
+            <p className="mt-5 text-sm font-semibold">Find your everyday</p>
+            <p className="mt-1 text-xs leading-5 text-[#456451]">
+              Useful picks for the way you live
+            </p>
+          </div>
+          <div className="mt-6 rounded-2xl bg-[#f1f2e8] p-4 text-[#414a31] sm:mt-8 sm:p-5">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e0e3ce]"
+            >
+              <svg
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.7"
+                viewBox="0 0 24 24"
+              >
+                <path d="m3 10 9-7 9 7" />
+                <path d="M5 9v11h14V9M9 20v-6h6v6" />
+              </svg>
+            </span>
+            <p className="mt-5 text-sm font-semibold">Shop independent</p>
+            <p className="mt-1 text-xs leading-5 text-[#66704e]">
+              Meet the sellers behind the finds
+            </p>
+          </div>
+        </div>
+
+        <div className="relative mt-5 flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-4">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#9bd4ad] text-[#14251e]"
+          >
+            <svg
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.8"
+              viewBox="0 0 24 24"
+            >
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+          </span>
+          <div>
+            <p className="text-sm font-semibold">Clear details, confident choices</p>
+            <p className="mt-1 text-xs leading-5 text-white/65">
+              Compare listings and choose what fits you.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HomepageHero() {
   const [activeSlide, setActiveSlide] = useState(0);
   const slide = slides[activeSlide];
 
@@ -149,53 +255,7 @@ export function HomepageHero({
           </div>
         </div>
 
-        <div className="relative mx-auto w-full max-w-[28rem]">
-          <div
-            aria-hidden="true"
-            className="absolute -left-7 top-8 h-20 w-20 rounded-full border-[16px] border-white/60"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute -bottom-5 -right-4 h-28 w-28 rounded-full bg-brand/10"
-          />
-          <div className="relative rounded-[2rem] border border-white/80 bg-white p-3 shadow-[0_30px_70px_-44px_rgba(23,36,31,0.5)] sm:p-4">
-            {featuredProduct ? (
-              <>
-                <ProductImage
-                  alt={featuredProduct.name}
-                  imageUrl={featuredProduct.image_url}
-                  sizes="(min-width: 1024px) 40vw, 90vw"
-                  className="aspect-[4/3] w-full rounded-[1.5rem]"
-                />
-                <div className="flex items-center justify-between gap-4 px-2 py-4 sm:px-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-[0.13em] text-brand">
-                      From the catalog
-                    </p>
-                    <p className="mt-1 truncate font-semibold text-foreground">
-                      {featuredProduct.name}
-                    </p>
-                  </div>
-                  <p className="shrink-0 font-semibold text-foreground">
-                    {formatProductPrice(featuredProduct.price)}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <div className="flex aspect-[4/3] flex-col justify-between overflow-hidden rounded-[1.5rem] bg-soft p-6 sm:p-8">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
-                  N
-                </span>
-                <p className="max-w-xs text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
-                  {slide.motif}
-                </p>
-                <p className="text-sm font-medium text-muted">
-                  NexCart · independent marketplace
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+        <MarketplaceVisual />
       </Container>
     </section>
   );

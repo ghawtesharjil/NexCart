@@ -20,7 +20,7 @@ export function Input({
     .join(" ");
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <label htmlFor={inputId} className="text-sm font-medium text-foreground">
         {label}
       </label>

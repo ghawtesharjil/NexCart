@@ -18,7 +18,7 @@ export function ProductCard({ product }: { product: ProductResponse }) {
           <ProductImage
             alt={product.name}
             imageUrl={product.image_url}
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 50vw"
+            sizes="(min-width: 1536px) 25vw, (min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
             className="aspect-[4/3] w-full"
           />
         </Link>
@@ -30,7 +30,7 @@ export function ProductCard({ product }: { product: ProductResponse }) {
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-3 sm:p-5">
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
         <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-brand sm:text-xs">
           {product.category}
         </p>
@@ -63,9 +63,9 @@ export function ProductCard({ product }: { product: ProductResponse }) {
         </div>
       </div>
 
-      <div className="px-3 pb-3 sm:px-5 sm:pb-5">
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
         <AddToCartButton
-          className="w-full px-2 text-xs sm:text-sm"
+          className="w-full px-3 text-sm"
           productId={product.id}
           productName={product.name}
           quantity={1}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { HomepageHero } from "@/components/home/homepage-hero";
 import { ProductSection } from "@/components/home/product-section";
+import { CustomerWishlistLink } from "@/components/products/customer-wishlist-link";
 import { useProductPreferences } from "@/components/products/product-preferences-provider";
 import { ProductSearchBox } from "@/components/products/product-search-box";
 import { Button } from "@/components/ui/button";
@@ -312,7 +313,6 @@ export function HomepageExperience() {
     return () => controller.abort();
   }, [preferencesStatus, recentlyViewedIds]);
 
-  const products = catalog.status === "loaded" ? catalog.products : [];
   const categories = catalog.status === "loaded" ? catalog.categories : [];
   const fashionCategory =
     catalog.status === "loaded" ? catalog.fashionCategory : null;
@@ -335,7 +335,7 @@ export function HomepageExperience() {
 
   return (
     <>
-      <HomepageHero featuredProduct={products[0]} />
+      <HomepageHero />
 
       {preferencesError ? (
         <Container>
@@ -359,12 +359,11 @@ export function HomepageExperience() {
         <Container>
           <div className="mx-auto max-w-3xl">
             <ProductSearchBox className="w-full" variant="home" />
-            <Link
+            <CustomerWishlistLink
               className="mt-3 inline-flex text-sm font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              href="/wishlist"
             >
               View saved items
-            </Link>
+            </CustomerWishlistLink>
           </div>
         </Container>
       </section>

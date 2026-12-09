@@ -1,6 +1,83 @@
 # NexCart Phase 5/6 PostgreSQL schema reconciliation
 
-**Scope:** comparison of saved PostgreSQL audit exports against the Phase 5/6 migrations, SQLAlchemy models, application logic, and tests. A repair-migration draft is present, but no database connection or SQL execution was performed.
+## Corrected migration execution requirements
+
+- Run each invocation of [the reconciliation migration](../backend/migrations/2026_12_08_reconcile_phase5_phase6_schema.sql)
+  as one standalone transaction batch.
+- Do not execute it statement-by-statement. An implicit commit or client-side
+  transaction split can bypass the all-or-nothing rollback boundary.
+- Before schema-only execution, complete database identity, fresh backup, and
+  read-only structural/data preflights. Historical provenance approval is not
+  required for this path; keep its marker at `NO`.
+- The operator marker is only an authorization gate. It does not prove that
+  historical orders came from the pre-Phase-6 route or that no external/manual
+  pricing adjustment occurred.
+- The migration requires exactly order IDs 1 through 19 and the audited
+  19-order count before it permits historical accounting backfill.
+- The default `nexcart.confirm_legacy_order_source='NO'` means schema-only
+  reconciliation: structural schema changes may run, but no order accounting
+  row is backfilled and no order total/status/item/shipping data is changed.
+- Historical backfill requires changing the marker to `YES` only after
+  independent provenance approval. A `YES` marker is never inferred from item
+  totals or missing coupon-redemption rows.
+- In schema-only mode, newly added `subtotal_amount` and `discount_amount`
+  columns are nullable with no server default. Existing values remain untouched.
+  Since the application ORM expects these fields to be non-null, do not run the
+  application against the schema-only intermediate state.
+  If provenance is later approved, a separate standalone rerun fills and
+  validates the legacy values, then sets defaults and NOT NULL constraints.
+  The migration is designed to accept either the schema-only column state
+  (nullable, no default) or the already-backfilled state (NOT NULL, default 0)
+  on rerun; this repeatability has not been validated by PostgreSQL execution.
+- The original database remains blocked unless `nexcart.approve_original_database`
+  is separately changed to `YES` after a fresh original-database backup and
+  distinct explicit approval. Do not combine that approval with the disposable
+  schema-only test.
+
+## Static implementation status
+
+The migration has static preflight checks for database identity, the exact
+19-order baseline, wishlist table/column/key/sequence contracts, constraints,
+and indexes. Some expression and predicate comparisons still rely on rendered
+catalog text rather than a complete catalog-semantic equivalence check; this
+is a known limitation and must be resolved before disposable execution.
+
+The static implementation does not validate PostgreSQL parser behavior,
+server catalog behavior, or actual execution. PostgreSQL-specific scenarios
+still require an authorized disposable-database test.
+
+## Required disposable-database validation
+
+Before running the migration:
+
+1. Independently verify the connected database is
+   `marketnest_reconciliation_test`.
+2. Review and export the remaining preflight evidence.
+3. Confirm exactly order IDs 1 through 19 exist and all per-order item-total
+   checks pass.
+4. Keep the provenance marker at `NO` for schema-only testing. If a separate
+   historical backfill is proposed, independently approve provenance; the
+   marker itself is authorization only, not proof.
+5. Test the schema-only invocation as an exact standalone transaction batch.
+6. Verify no partial changes occur after any intentionally failing precondition.
+7. Verify constraint definitions, validation/deferral state, index keys,
+   predicates, expression keys, collations, operator classes, and sequences.
+8. Run application-level Phase 5/6 regression tests against the disposable
+   PostgreSQL database.
+
+No PostgreSQL database behavior is considered validated until these disposable
+checks pass.
+- Run and pass disposable-database testing before any original-database
+  deployment. Take a fresh original-database backup and obtain separate explicit
+  original-database approval before that deployment.
+
+**Historical audit note (2026-12-08):** the following sections record the
+investigation of saved PostgreSQL audit exports against Phase 5/6 migrations,
+SQLAlchemy models, application logic, and tests. Their findings remain audit
+evidence; they are not claims of current database state or execution results.
+Static corrections and the schema-only/backfill procedure above are later
+changes. No database connection or SQL execution was performed for this
+documentation update.
 
 ## Result in brief
 
@@ -57,8 +134,8 @@ The exported column rows include table/ordinal/column, broad PostgreSQL `data_ty
 |---|---|---|---|---|---|---|
 | Both | `wishlists` | Serial PK; customer FK cascade; name/default/timestamps; name CHECK; case-insensitive customer/name unique index; one-default partial unique index; customer/update index. | Table absent from both table inventories and both count exports. | Wishlist migration; `Wishlist` in `backend/app/models.py`; `backend/app/services/wishlist_service.py`. | Create the table, constraints, indexes, and owned sequence from the Phase 5 contract after validating referenced key types and existing-object state. | No table data to transform if absence is reconfirmed; creation is additive. |
 | Both | `wishlist_items` | Serial PK; wishlist/product cascading FKs; creation timestamp; unique wishlist/product; positive-product CHECK; two indexes. | Table absent from both table inventories and both count exports. | Wishlist migration; `WishlistItem`; wishlist service/routes. | Create with the Phase 5 contract after confirming `wishlists` and `products` keys. | No table data to transform if absence is reconfirmed. |
-| Both | `orders` columns and CHECK | Existing columns plus `subtotal_amount NUMERIC(10,2) NOT NULL DEFAULT 0`, `discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0`, nullable `coupon_code VARCHAR(32)`, nullable `delivered_at TIMESTAMPTZ`; CHECK `subtotal >= 0 AND discount >= 0 AND discount <= subtotal`. | Actual 10 old columns; all four additions and `ck_orders_subtotal_discount_nonnegative` absent. 19 rows. | Phase 6 migration; `Order` model; order creation in `backend/app/routes/orders.py`; return eligibility in `backend/app/core/return_service.py`. The check exists in SQL but is missing from `Order.__table_args__`. | Add the four columns; backfill only after a per-order item-total precondition passes; add the CHECK after validating its definition/data. Never update `total_amount`, payment status, or order status. | Highest data risk. IDs 6, 12, 19 are paid (their order status is `pending`). Keep all three existing totals/statuses; leave `delivered_at` NULL. |
-| Both | `coupons` checks/index | Existing coupon columns; code-format, type, positive-value, percentage≤100, minimum, cap, per-customer, expiry checks; unique `lower(code)` index. | Coupon columns are present; table has zero rows. `uq_coupons_code_ci` exists. Missing `ck_coupons_code_format` **and** `ck_coupons_percentage_max`; other expected checks are present. | Phase 6 migration; `Coupon` model and `CouponCreate` in `backend/app/models.py` / `schemas.py`. ORM omits code-format CHECK but includes percentage maximum. | Add both missing checks after confirming no conflicting same-named definitions and that column types satisfy the expected contract. | No existing coupon rows per both count exports; recheck before applying. |
+| Both | `orders` columns and CHECK | Existing columns plus `subtotal_amount NUMERIC(10,2) NOT NULL DEFAULT 0`, `discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0`, nullable `coupon_code VARCHAR(32)`, nullable `delivered_at TIMESTAMPTZ`; CHECK `subtotal >= 0 AND discount >= 0 AND discount <= subtotal`. | Actual 10 old columns; all four additions and `ck_orders_subtotal_discount_nonnegative` absent. 19 rows. | Phase 6 migration; `Order` model; order creation in `backend/app/routes/orders.py`; return eligibility in `backend/app/core/return_service.py`. The check was missing from `Order.__table_args__` and is now aligned. | Add the four columns; backfill only after exact 1–19 order-ID/count and per-order item-total preconditions pass; add the CHECK after validating its definition/data. Never update `total_amount`, payment status, or order status. | Highest data risk. IDs 6, 12, 19 are paid (their order status is `pending`). Keep all three existing totals/statuses; leave `delivered_at` NULL. |
+| Both | `coupons` checks/index | Existing coupon columns; code-format, type, positive-value, percentage≤100, minimum, cap, per-customer, expiry checks; unique `lower(code)` index. | Coupon columns are present; table has zero rows. `uq_coupons_code_ci` exists. Missing `ck_coupons_code_format` **and** `ck_coupons_percentage_max`; other expected checks are present. | Phase 6 migration; `Coupon` model and `CouponCreate` in `backend/app/models.py` / `schemas.py`. ORM omitted code-format and is now aligned with uppercase A-Z/0-9/underscore/hyphen validation. | Add both missing checks after catalog-based equivalence and collision review; preserve `uq_coupons_code_ci`. | No existing coupon rows per both count exports; recheck before applying. |
 | Both | `coupon_redemptions` | Existing redemption fields plus `status VARCHAR(16) NOT NULL DEFAULT 'reserved'`; status and positive-discount CHECKs; unique order; FKs; coupon/user index. | Six columns; `status` absent. Zero rows. Unique order constraint, three expected FKs, and `ix_coupon_redemptions_coupon_user` exist. Both `ck_coupon_redemptions_status` and `ck_coupon_redemptions_discount_positive` are absent. | Phase 6 migration; `CouponRedemption`; `backend/app/core/coupon_service.py`; order/payment routes reserve, release, and redeem rows. | Add `status` with the expected default, then add both checks; preserve existing unique/FK/index objects. | No rows per both count exports; recheck and quiesce writes before adding. Default applies to future rows, not fabricated historical redemptions. |
 | Both | `product_reviews` | Eight expected fields; rating/body checks; unique customer/product; product-created index; expected FKs. | Eight columns; expected constraints, FKs, and indexes present. Zero rows. | Phase 6 migration/model; review service/routes; `backend/tests/test_phase6_services.py`. | No repair indicated by these exports. | None reported; verify omitted type bounds and index validity before deployment. |
 | Both | `order_status_events` | Six fields; allowed-status CHECK; order-created index; order cascade and actor set-null FKs. | Six columns; expected CHECK, index, and FKs present. Zero rows. | Phase 6 migration/model; order status routes/services. | No repair indicated by these exports. | None reported; verify omitted validation/index-state metadata before deployment. |
@@ -84,19 +161,19 @@ The exported column rows include table/ordinal/column, broad PostgreSQL `data_ty
 - **Current Phase 6 path:** `create_order` accepts an optional coupon, computes gross subtotal `S = Σ(unit_price × quantity)`, validates/calculates discount `D`, then writes `subtotal_amount = S`, `discount_amount = D`, and `total_amount = S - D` (`orders.py:191-208`). [`backend/app/core/coupon_service.py`](../backend/app/core/coupon_service.py), `calculate_coupon_discount`, supports fixed and percentage discounts and returns a cent-rounded discount. The route creates a `CouponRedemption` with `status="reserved"` in the same order transaction (`orders.py:249-257`); this is a reservation, not yet a completed redemption. After successful payment verification, [`backend/app/routes/payments.py`](../backend/app/routes/payments.py) calls `redeem_coupon_for_order`, changing the reservation to `redeemed` (`payments.py:255-268`; `coupon_service.py:134-142`). The tracked historical pre-Phase 6 route created no coupon-redemption records.
 - **Historical-discount conclusion:** repository search found one production `Order(...)` creation path: `create_order` in `backend/app/routes/orders.py`; test fixtures are not runtime paths. The reviewed tracked pre-Phase 6 path could not store an order-level coupon-discounted `total_amount`; the current Phase 6 path can. All 19 exported order timestamps precede the Phase 6 commit timestamp, but timestamps and Git history do not prove which code was deployed or exclude manual/import writes or an untracked implementation.
 - **Backfill conclusion:** for orders confirmed to have been created through the historical route, `subtotal_amount = total_amount` and `discount_amount = 0` follow directly from its calculation and persisted line items. Do not apply that conclusion to all historical rows until their provenance is confirmed and the item preflight verifies, for each order, that it has items, `SUM(line_total) = total_amount`, and every `line_total = quantity × unit_price`. These checks must include paid order IDs 6, 12, and 19. Any mismatch, missing item, unverified alternate write path, or unresolved pricing adjustment blocks backfill. Matching totals alone cannot rule out manually changed totals or an external adjustment.
-- The Phase 6 `Order` and `Coupon` ORM metadata omit the two migration CHECKs named above. This is a source-contract mismatch; it does not change the observed DB findings. Runtime schema repair belongs in the migration; any ORM alignment requires a separate code change and is outside this task.
+- Static corrections now align `Order` and `Coupon` SQLAlchemy metadata with the database CHECK contracts. Pydantic coupon validation also uses the matching uppercase character set and 3–32 length contract.
 - `backend/tests/test_phase6_services.py` exercises coupon lifecycle and return resubmission against in-memory SQLite metadata. It does not validate these PostgreSQL exports or migrations.
 
-## Draft repair migration review
+## Repair migration review
 
-**Draft:** [`2026_12_08_reconcile_phase5_phase6_schema.sql`](../backend/migrations/2026_12_08_reconcile_phase5_phase6_schema.sql). It was created for review only; it has not been executed, and no database was connected to or modified.
+**Migration:** [`2026_12_08_reconcile_phase5_phase6_schema.sql`](../backend/migrations/2026_12_08_reconcile_phase5_phase6_schema.sql). It remains unexecuted and no database was connected to or modified.
 
-The draft is transactional (`BEGIN`/`COMMIT`), uses PostgreSQL statements supported in pgAdmin (no psql meta-commands), takes exclusive locks on the affected existing tables, and fails with `RAISE EXCEPTION` on failed gates. It defaults to `marketnest_reconciliation_test`, requires an explicit source-provenance marker, and separately requires approval before it can target `marketnest_db`. Index/constraint name collisions are checked; exact matching objects are retained, and mismatches abort instead of being silently skipped.
+The corrected reconciliation migration is transactional (`BEGIN`/`COMMIT`), uses PostgreSQL statements supported in pgAdmin (no psql meta-commands), takes exclusive locks on the affected existing tables, and fails with `RAISE EXCEPTION` on failed gates. It defaults to `marketnest_reconciliation_test`; schema-only execution keeps the source-provenance marker at `NO`, historical backfill requires a separate explicit marker, and the original database has its own approval gate. Catalog-based object reconciliation is used; mismatches that cannot be proven equivalent are intended to abort rather than be silently skipped.
 
 ### Changes included
 
 - Creates `wishlists` and `wishlist_items` if absent, with serial primary keys, the Phase 5 foreign keys and delete actions, name/product checks, unique wishlist/product constraint, and required indexes including the case-insensitive and one-default partial indexes.
-- Adds the four missing `orders` columns with Phase 6 types/defaults/nullability; backfills only `subtotal_amount`, `discount_amount`, and `coupon_code`; adds `ck_orders_subtotal_discount_nonnegative`. It never assigns `delivered_at`.
+- Adds the four missing `orders` columns with Phase 6 types; in schema-only mode the accounting columns remain nullable with no default, and only the separately approved backfill sets defaults and NOT NULL. The backfill changes only `subtotal_amount`, `discount_amount`, and `coupon_code`; it never assigns `delivered_at`.
 - Adds `coupon_redemptions.status` with the ORM/migration default and adds the missing status/positive-discount checks. If `status` is absent while redemption rows exist, it aborts rather than assigning a fabricated historical state.
 - Adds the two missing coupon checks while preserving and validating the existing `uq_coupons_code_ci` index.
 - Adds nullable `return_requests.rejection_reason` and the missing reason/details checks. It builds/verifies the intended partial unique index before replacing only the confirmed unconditional `uq_return_requests_order` uniqueness. It leaves the other return constraints/indexes intact.
@@ -104,7 +181,7 @@ The draft is transactional (`BEGIN`/`COMMIT`), uses PostgreSQL statements suppor
 
 ### Historical-data gates and preservation
 
-Before any accounting backfill, the draft requires:
+Before any accounting backfill, the static-corrected migration requires:
 
 1. The connected database name to match the explicit target setting. The default target is the disposable database; the original additionally requires a separate approval marker.
 2. The operator to change the legacy-source marker from `NO` to `YES` only after independently confirming the historical orders came from the tracked pre-Phase 6 route and that there were no alternate imports/manual changes or external order-level adjustments. This marker is not inferred from `coupon_redemptions`.
@@ -118,13 +195,20 @@ If any check fails, the transaction aborts. The backfill assigns `subtotal_amoun
 
 ### Review findings, uncertainty, and test readiness
 
-- The order backfill is still conditional on deployment/data provenance. Matching both item aggregates is necessary but does not independently prove there were no out-of-band adjustments. If the operator cannot affirm the explicit source marker, the migration must not be run.
-- Unlike the existing Phase 6 migration's unconditional `UPDATE orders SET subtotal_amount = total_amount`, this draft validates every order and item aggregate before backfilling, rejects ambiguous preexisting accounting values, and snapshots totals/statuses for an in-transaction postcheck.
-- The original export still lacks an independently captured database-identity result. The draft's default target protects against accidentally aiming at the original; production use needs a separately reviewed target/approval change after identity verification.
-- The exported column audit lacks precision/scale and sequence metadata. The draft checks the new columns and wishlist sequences, but the full preflight SQL should be run and reviewed on the disposable database before considering execution.
-- Existing partially defined wishlist tables with missing or incompatible required columns fail closed for manual review; they are not dropped or recreated. Same-name conflicting constraints/indexes also abort.
-- `Order` ORM metadata still omits `ck_orders_subtotal_discount_nonnegative`, and `Coupon` ORM metadata omits `ck_coupons_code_format`. The draft follows the existing Phase 6 migration contract and adds these database checks; code metadata alignment remains a separate unresolved change.
-- The migration has not been parsed by PostgreSQL or tested against the disposable database. **It is not ready for immediate execution.** It is suitable for a later controlled disposable test only after the remaining identity/schema evidence is exported, the operator confirms the historical-source gate, and the SQL is independently reviewed. It must not be run against `marketnest_db` as drafted.
+- The order backfill is conditional on deployment/data provenance. Matching both item aggregates is necessary but does not independently prove there were no out-of-band adjustments. If provenance is not approved, do not set the marker to `YES`; the schema-only path remains separate.
+- Unlike the existing Phase 6 migration's unconditional `UPDATE orders SET subtotal_amount = total_amount`, the reconciliation migration validates every order and item aggregate before backfilling, rejects ambiguous preexisting accounting values, and snapshots totals/statuses for an in-transaction postcheck.
+- The original export still lacks an independently captured database-identity result. The migration's default target protects against accidentally aiming at the original; production use needs a separately reviewed target/approval change after identity verification.
+- The exported column audit lacks precision/scale and sequence metadata. The migration now includes numeric, column, wishlist, sequence, and catalog-object checks, but the full remaining preflight must still be executed and reviewed on the authorized disposable database before the migration itself is run.
+- Existing partially defined wishlist tables with missing or incompatible required columns fail closed before wishlist DDL; they are not dropped or recreated. Same-name conflicting constraints/indexes also abort.
+- `Order` and `Coupon` SQLAlchemy metadata have been aligned with `ck_orders_subtotal_discount_nonnegative` and `ck_coupons_code_format`. Pydantic coupon validation now matches the uppercase permitted-character set and length range.
+- The migration has not been parsed or executed by PostgreSQL and has not been
+  tested against any database. Static regression tests do not establish server
+  behavior. The schema-only mode leaves accounting columns nullable, while the
+  application ORM expects them non-null; do not run the application against
+  that intermediate schema. Expression/index equivalence and PostgreSQL
+  preflight/runtime behavior remain unresolved, so this state is **not ready
+  for disposable execution**. Original-database execution remains blocked by
+  its separate approval gate and fresh-backup requirement.
 
 ## Preflight and post-migration queries
 
@@ -201,10 +285,14 @@ Also verify exact per-order `total_amount` equality against the baseline, order 
 2. Export full column metadata for both targets, including `udt_name`, character maximum length, numeric precision/scale, identity/generated properties, and sequence ownership.
 3. Export constraint validation/deferrability and index validity/readiness if those must be certified for deployment.
 4. Export per-order item-total comparisons for both databases. The current order exports prove that IDs, totals, statuses, and timestamps match across the two labeled snapshots, but do not prove the subtotal backfill precondition.
-5. Review the drafted fail-closed migration and approve the legacy subtotal interpretation. The migration should leave all existing `total_amount` values and payment/order statuses unchanged.
-6. Review the drafted migration and its fail-closed gates. Only after evidence and provenance approval, perform a controlled disposable-database test, run postchecks and application-level PostgreSQL tests, and obtain separate approval before any change to `marketnest_db`.
+5. Review the corrected fail-closed migration and approve the legacy subtotal interpretation. The migration should leave all existing `total_amount` values and payment/order statuses unchanged.
+6. Review the corrected migration and its fail-closed gates. After identity,
+   backup, and structural/data preflights, a controlled disposable schema-only
+   test may proceed with provenance approval still `NO`. Any later historical
+   backfill requires separate provenance approval. Obtain fresh backup and
+   separate explicit approval before any change to `marketnest_db`.
 
-**The repair migration is a draft only. No SQL was executed; no migration or rollback was run; no database was modified; and no files were staged, committed, or pushed.**
+**At the time of this static review, no SQL was executed; no migration or rollback was run; no database was modified; and no files were staged, committed, or pushed. PostgreSQL runtime behavior remains to be verified only by an authorized disposable-database test.**
 
 ## Remaining order-item evidence and subtotal safety
 
@@ -246,6 +334,14 @@ The SQL uses the audited `public` schema and actual model names (`orders`, `orde
 1. Open a separate pgAdmin Query Tool connection to `marketnest_reconciliation_test`. Run the identity `SELECT` first and stop if it does not return that exact database name.
 2. Execute each `SELECT` in the file separately; this keeps the seven result sets identifiable. Do not execute any migration or rollback.
 3. Export each result set with headers and a `disposable` label, especially the per-order comparison and exception-only results. The exception-only result must be empty before considering the legacy subtotal backfill.
-4. Repeat against `marketnest_db`, independently verifying its identity before running the remaining queries. Do not infer the original target from its folder name.
-5. Save results under `database/schema-audit/results/disposable/` and `database/schema-audit/results/original/` with distinct query-specific filenames. Do not include additional columns containing PII or secrets.
-6. Compare outputs and retain the original-order baseline. After the operator confirms the deployment/pricing conditions above, review and test the drafted repair migration on the disposable database.
+4. Only when planning a separate original-database deployment, repeat against
+   `marketnest_db` and independently verify its identity. Do not infer the
+   original target from its folder name.
+5. Save results under `database/schema-audit/results/disposable/` and, only for
+   separately approved original-target preparation,
+   `database/schema-audit/results/original/` with distinct query-specific
+   filenames. Do not include additional columns containing PII or secrets.
+6. Compare outputs and retain the order baseline. The disposable schema-only
+   path may be tested with the provenance marker left at `NO`; any historical
+   backfill requires separate provenance confirmation and a separate standalone
+   invocation with the marker set to `YES`.

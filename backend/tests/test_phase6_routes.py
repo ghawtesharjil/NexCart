@@ -1,15 +1,18 @@
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
 from pydantic import ValidationError
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.schema import CreateTable
 
 from app.core.dependencies import (
     get_current_admin,
     get_current_customer,
     require_roles,
 )
-from app.models import User
+from app.models import Coupon, Order, User
 from app.routes import coupons, notifications, returns, reviews
 from app.schemas import (
     CouponCreate,
@@ -27,6 +30,121 @@ app.include_router(notifications.router)
 
 
 class Phase6RouteContractTests(unittest.TestCase):
+    def test_reconciliation_migration_static_safety_contract(self):
+        migration_path = (
+            Path(__file__).resolve().parents[1]
+            / "migrations"
+            / "2026_12_08_reconcile_phase5_phase6_schema.sql"
+        )
+        migration = migration_path.read_text(encoding="utf-8")
+
+        self.assertIn("COUNT(*) FROM public.orders", migration)
+        self.assertIn("NOT BETWEEN 1 AND 19", migration)
+        self.assertIn("COUNT(DISTINCT id)", migration)
+        self.assertIn("generate_series(1, 19)", migration)
+        self.assertIn("condeferred", migration)
+        self.assertIn("nexcart_constraint_foreign_columns", migration)
+        self.assertIn("ix_coupon_redemptions_coupon_user", migration)
+        self.assertIn("ix_return_requests_status_created", migration)
+        self.assertIn("payment_refund_id", migration)
+        self.assertIn("pg_get_serial_sequence", migration)
+        self.assertIn("uq_coupons_code_ci", migration)
+        self.assertIn("ANYARRAY", migration)
+        self.assertIn("statusIN(", migration)
+        self.assertIn("convalidated", migration)
+        self.assertIn("condeferrable", migration)
+        self.assertNotIn("coninitiallydeferred", migration)
+        self.assertNotIn(
+            "expr := lower(pg_get_expr",
+            migration,
+        )
+
+    def test_coupon_regex_is_case_sensitive_after_normalization(self):
+        coupon = CouponCreate.model_validate(
+            {
+                "code": "  summer-10 ",
+                "discount_type": "percentage",
+                "discount_value": "10.00",
+                "starts_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        self.assertEqual(coupon.code, "SUMMER-10")
+
+        coupon_checks = {
+            constraint.name: str(constraint.sqltext)
+            for constraint in Coupon.__table__.constraints
+            if constraint.name
+        }
+        self.assertIn(
+            "^",
+            str(coupon_checks["ck_coupons_code_format"]),
+        )
+        self.assertIn(
+            "[A-Z0-9]",
+            str(coupon_checks["ck_coupons_code_format"]),
+        )
+
+    def test_coupon_and_order_database_checks_match_application_validation(self):
+        order_checks = {
+            constraint.name: str(constraint.sqltext)
+            for constraint in Order.__table__.constraints
+            if constraint.name
+        }
+        self.assertIn(
+            "ck_orders_subtotal_discount_nonnegative",
+            order_checks,
+        )
+
+        coupon_checks = {
+            constraint.name: str(constraint.sqltext)
+            for constraint in Coupon.__table__.constraints
+            if constraint.name
+        }
+        self.assertIn("ck_coupons_code_format", coupon_checks)
+        self.assertIn(
+            "[A-Z0-9][A-Z0-9_-]",
+            str(coupon_checks["ck_coupons_code_format"]),
+        )
+
+    def test_coupon_format_check_is_postgresql_only(self):
+        postgres_ddl = str(
+            CreateTable(Coupon.__table__).compile(
+                dialect=postgresql.dialect()
+            )
+        )
+        sqlite_ddl = str(
+            CreateTable(Coupon.__table__).compile(
+                dialect=sqlite.dialect()
+            )
+        )
+
+        self.assertIn("ck_coupons_code_format", postgres_ddl)
+        self.assertIn("code ~", postgres_ddl)
+        self.assertNotIn("ck_coupons_code_format", sqlite_ddl)
+        self.assertNotIn("code ~", sqlite_ddl)
+
+    def test_coupon_schema_rejects_lowercase_invalid_characters_and_bad_lengths(self):
+        valid = CouponCreate.model_validate(
+            {
+                "code": "  abc-12 ",
+                "discount_type": "fixed",
+                "discount_value": "10.00",
+                "starts_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        self.assertEqual(valid.code, "ABC-12")
+
+        base = {
+            "discount_type": "fixed",
+            "discount_value": "10.00",
+            "starts_at": datetime.now(timezone.utc).isoformat(),
+        }
+        for invalid_code in ("ab", "ABC.DEF", "ABC*DEF", "A" * 33):
+            with self.subTest(code=invalid_code):
+                with self.assertRaises(ValidationError):
+                    CouponCreate.model_validate(
+                        {**base, "code": invalid_code}
+                    )
     def test_customer_and_admin_routes_have_role_dependencies(self):
         guarded_routers = (
             reviews.router,

@@ -1,8 +1,18 @@
+import type { OrderRefundResponse } from "@/types/order";
+
 export type CleanupJobStatus =
   | "pending"
   | "processing"
   | "completed"
   | "failed";
+
+export interface CleanupBatchResponse {
+  claimed: number;
+  deleted: number;
+  retrying: number;
+  failed: number;
+  deferred_referenced: number;
+}
 
 export interface CleanupRequeueAuditResponse {
   admin_user_id: number | null;
@@ -24,4 +34,20 @@ export interface CleanupJobResponse {
   updated_at: string;
   completed_at: string | null;
   requeue_history: CleanupRequeueAuditResponse[];
+}
+
+export interface AdminPaymentRefundResponse extends OrderRefundResponse {
+  order_id: number;
+  initiated_by_admin_id: number | null;
+  last_error_code: string | null;
+  last_checked_at: string | null;
+  audit_history: {
+    id: number;
+    event_type: string;
+    previous_status: string | null;
+    new_status: string | null;
+    admin_user_id: number | null;
+    error_code: string | null;
+    created_at: string;
+  }[];
 }

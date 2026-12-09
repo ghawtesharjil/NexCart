@@ -23,6 +23,12 @@ const customerNavigation = [
 const publicNavigation = [
   { href: "/#top", label: "Home" },
   { href: "/products", label: "Products" },
+  { href: "/about", label: "About" },
+];
+
+const guestNavigation = [
+  { href: "/#top", label: "Home" },
+  { href: "/products", label: "Products" },
   { href: "/wishlist", label: "Wishlist" },
   { href: "/about", label: "About" },
 ];
@@ -60,7 +66,12 @@ export function SiteHeader() {
         ]
       : isAdmin
         ? [...publicNavigation, { href: "/admin", label: "Admin" }]
-        : [...publicNavigation, { href: "/cart", label: "Shopping cart" }];
+        : status === "unauthenticated"
+          ? [
+              ...guestNavigation,
+              { href: "/cart", label: "Shopping cart" },
+            ]
+          : [...publicNavigation, { href: "/cart", label: "Shopping cart" }];
   const mobileNavigation = navigation.filter((item) => item.href !== "/cart");
 
   function handleSignOut() {

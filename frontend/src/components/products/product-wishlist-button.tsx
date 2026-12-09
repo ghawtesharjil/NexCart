@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { useWishlist } from "@/components/products/wishlist-provider";
 
@@ -16,6 +17,7 @@ export function ProductWishlistButton({
   productId: number;
   productName: string;
 }) {
+  const auth = useAuth();
   const {
     error,
     productIds,
@@ -47,6 +49,14 @@ export function ProductWishlistButton({
         : result.message,
       isError: !result.ok,
     });
+  }
+
+  const canUseWishlist =
+    auth.status === "unauthenticated" ||
+    (auth.status === "authenticated" && auth.user?.role === "customer");
+
+  if (!canUseWishlist) {
+    return null;
   }
 
   return (

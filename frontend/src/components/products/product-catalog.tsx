@@ -3,13 +3,12 @@
 import Link from "next/link";
 import {
   useEffect,
-  useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
 import { ProductCatalogFilters, type StockFilter } from "@/components/products/product-catalog-filters";
+import { CustomerWishlistLink } from "@/components/products/customer-wishlist-link";
 import { ProductGrid } from "@/components/products/product-grid";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -116,7 +115,7 @@ function CatalogSkeleton() {
     <ul
       aria-label="Loading catalog results"
       aria-busy="true"
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+      className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-8 xl:grid-cols-3 2xl:grid-cols-4"
     >
       {Array.from({ length: 8 }, (_, index) => (
         <li
@@ -139,8 +138,6 @@ function CatalogSkeleton() {
 
 export function ProductCatalog({ initialState }: ProductCatalogProps) {
   const router = useRouter();
-  const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<CatalogState>({ status: "loading" });
   const [reloadVersion, setReloadVersion] = useState(0);
   const [categoryDraft, setCategoryDraft] = useState(initialState.category);
@@ -193,15 +190,6 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
 
     return () => controller.abort();
   }, [initialState, reloadVersion]);
-
-  useEffect(() => {
-    if (!mobileFiltersOpen) {
-      return;
-    }
-    const filterTrigger = filterTriggerRef.current;
-    drawerCloseRef.current?.focus();
-    return () => filterTrigger?.focus();
-  }, [mobileFiltersOpen]);
 
   const priceRangeError = getPriceRangeError(
     minPriceDraft,
@@ -289,38 +277,9 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
     );
   }
 
-  function handleDrawerKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setMobileFiltersOpen(false);
-      return;
-    }
-    if (event.key !== "Tab") {
-      return;
-    }
-
-    const focusable = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select:not([disabled])',
-      ),
-    );
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first || !last) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   function renderFilters() {
     return (
-      <form className="grid gap-6" onSubmit={applyFilters}>
+      <form className="grid min-w-0 grid-cols-1 gap-6" onSubmit={applyFilters}>
         <ProductCatalogFilters
           categories={filterCategories}
           category={categoryDraft}
@@ -333,12 +292,12 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
           priceError={priceRangeError}
           stockFilter={stockFilterDraft}
         />
-        <Button className="w-full" type="submit">
+        <Button className="w-full min-w-0" type="submit">
           Apply filters
         </Button>
         {activeFilters.length > 0 ? (
           <Button
-            className="w-full"
+            className="w-full min-w-0"
             onClick={clearAllFilters}
             type="button"
             variant="ghost"
@@ -414,12 +373,11 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
             or current stock availability.
           </p>
         )}
-        <Link
+        <CustomerWishlistLink
           className="mt-3 inline-flex text-sm font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          href="/wishlist"
         >
           View saved items
-        </Link>
+        </CustomerWishlistLink>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -434,17 +392,19 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
         </aside>
 
         <section aria-label="Catalog results" className="min-w-0">
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-center gap-3">
               <Button
+                aria-controls="mobile-product-filters"
+                aria-expanded={mobileFiltersOpen}
                 className="lg:hidden"
-                onClick={() => setMobileFiltersOpen(true)}
-                ref={filterTriggerRef}
+                onClick={() => setMobileFiltersOpen((open) => !open)}
                 variant="outline"
               >
-                Filters{activeFilters.length > 0 ? ` (${activeFilters.length})` : ""}
+                {mobileFiltersOpen ? "Hide filters" : "Filters"}
+                {activeFilters.length > 0 ? ` (${activeFilters.length})` : ""}
               </Button>
-              <div className="grid gap-1">
+              <div className="grid min-w-36 gap-1">
                 <label className="text-xs font-medium text-muted" htmlFor="catalog-sort">
                   Sort by
                 </label>
@@ -476,17 +436,42 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
             ) : null}
           </div>
 
+          <section
+            aria-labelledby="mobile-filters-heading"
+            className="mb-5 rounded-2xl border border-border bg-white p-5 lg:hidden"
+            hidden={!mobileFiltersOpen}
+            id="mobile-product-filters"
+          >
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2
+                className="text-lg font-semibold text-foreground"
+                id="mobile-filters-heading"
+              >
+                Filter products
+              </h2>
+              <Button
+                aria-label="Close filters"
+                className="h-10 w-10 px-0"
+                onClick={() => setMobileFiltersOpen(false)}
+                variant="outline"
+              >
+                <span aria-hidden="true">×</span>
+              </Button>
+            </div>
+            {renderFilters()}
+          </section>
+
           {activeFilters.length > 0 ? (
             <div className="mb-5 flex flex-wrap items-center gap-2">
               {activeFilters.map((filter) => (
                 <span
-                  className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-white px-3 text-xs font-medium text-foreground"
+                  className="inline-flex min-h-9 min-w-0 max-w-full flex-wrap items-center gap-2 rounded-full border border-border bg-white px-3 py-1 text-xs font-medium text-foreground"
                   key={filter.key}
                 >
-                  {filter.label}
+                  <span className="min-w-0 break-words">{filter.label}</span>
                   <button
                     aria-label={`Remove ${filter.label} filter`}
-                    className="rounded-full text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    className="shrink-0 rounded-full text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                     onClick={() => removeFilter(filter.key)}
                     type="button"
                   >
@@ -563,43 +548,6 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
         </section>
       </div>
 
-      {mobileFiltersOpen ? (
-        <div
-          aria-labelledby="mobile-filters-heading"
-          aria-modal="true"
-          className="fixed inset-0 z-50 lg:hidden"
-          onKeyDown={handleDrawerKeyDown}
-          role="dialog"
-        >
-          <button
-            aria-label="Close filters"
-            className="absolute inset-0 cursor-default border-0 bg-foreground/40 p-0"
-            onClick={() => setMobileFiltersOpen(false)}
-            tabIndex={-1}
-            type="button"
-          />
-          <div className="absolute inset-y-0 left-0 flex w-[min(90vw,22rem)] flex-col overflow-y-auto bg-white p-5 shadow-2xl">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <h2
-                className="text-lg font-semibold text-foreground"
-                id="mobile-filters-heading"
-              >
-                Filter products
-              </h2>
-              <Button
-                aria-label="Close filters"
-                className="h-10 w-10 px-0"
-                onClick={() => setMobileFiltersOpen(false)}
-                ref={drawerCloseRef}
-                variant="outline"
-              >
-                <span aria-hidden="true">×</span>
-              </Button>
-            </div>
-            {renderFilters()}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

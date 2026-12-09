@@ -47,6 +47,9 @@ export default function OrdersPage() {
   });
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedTab, setSelectedTab] = useState<OrdersTab>("active");
+  const [cancellationNotice, setCancellationNotice] = useState<string | null>(
+    null,
+  );
   const activeTabRef = useRef<HTMLButtonElement>(null);
   const cancelledTabRef = useRef<HTMLButtonElement>(null);
   const refreshSequenceRef = useRef(0);
@@ -86,6 +89,18 @@ export default function OrdersPage() {
       status: "loaded",
       orders,
     });
+    if (
+      cancelledOrder?.status === "cancelled" &&
+      orders.some(
+        (order) =>
+          order.id === cancelledOrder.id && order.status === "cancelled",
+      )
+    ) {
+      setSelectedTab("cancelled");
+      setCancellationNotice(
+        `Order #${cancelledOrder.id} was cancelled successfully.`,
+      );
+    }
   }, [accessToken, user]);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -324,6 +339,14 @@ export default function OrdersPage() {
               Your order history, with status and item details returned by NexCart.
             </p>
           </div>
+          {cancellationNotice ? (
+            <p
+              className="mb-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+              role="status"
+            >
+              {cancellationNotice}
+            </p>
+          ) : null}
           {showOrdersTabs ? (
             <div className="grid gap-5">
               <div

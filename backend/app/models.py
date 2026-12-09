@@ -436,6 +436,14 @@ class WishlistItem(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "subtotal_amount >= 0 "
+            "AND discount_amount >= 0 "
+            "AND discount_amount <= subtotal_amount",
+            name="ck_orders_subtotal_discount_nonnegative",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
@@ -549,6 +557,10 @@ class Order(Base):
         if delivered_at.tzinfo is None:
             delivered_at = delivered_at.replace(tzinfo=timezone.utc)
         return datetime.now(timezone.utc) <= delivered_at + timedelta(days=7)
+
+    @property
+    def refund(self):
+        return self.refund_operation
 
 
 class OrderItem(Base):
@@ -746,6 +758,10 @@ class ProductReview(Base):
 class Coupon(Base):
     __tablename__ = "coupons"
     __table_args__ = (
+        CheckConstraint(
+            "code ~ '^[A-Z0-9][A-Z0-9_-]{2,31}$'",
+            name="ck_coupons_code_format",
+        ).ddl_if(dialect="postgresql"),
         CheckConstraint(
             "discount_type IN ('fixed', 'percentage')",
             name="ck_coupons_discount_type",

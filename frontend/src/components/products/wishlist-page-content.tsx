@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -140,6 +141,7 @@ function WishlistEntry({
 
 export function WishlistPageContent() {
   const auth = useAuth();
+  const router = useRouter();
   const wishlist = useWishlist();
   const {
     accountMismatch,
@@ -181,6 +183,24 @@ export function WishlistPageContent() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (
+      auth.status !== "authenticated" ||
+      !auth.user ||
+      auth.user.role === "customer"
+    ) {
+      return;
+    }
+
+    router.replace(
+      auth.user.role === "vendor"
+        ? "/vendor"
+        : auth.user.role === "admin"
+          ? "/admin"
+          : "/",
+    );
+  }, [auth.status, auth.user, router]);
 
   const selectedList = useMemo(() => {
     if (status !== "ready") {
@@ -419,10 +439,9 @@ export function WishlistPageContent() {
     );
   } else if (status === "unsupported-account") {
     content = (
-      <ErrorState
-        title="Customer wishlist unavailable"
-        message="Wishlists are private to customer accounts. Sign out and sign in with a customer account to continue."
-      />
+      <div className="flex min-h-56 items-center justify-center">
+        <LoadingIndicator label="Opening your account workspace..." />
+      </div>
     );
   } else if (status === "guest") {
     if (productIds.length === 0) {

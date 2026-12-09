@@ -24,6 +24,7 @@ export const ADMIN_ENDPOINTS = {
   vendorDecision: (vendorId: number, decision: "approve" | "reject") =>
     `/admin/vendors/${vendorId}/${decision}`,
   cleanupJobs: "/products/image-cleanups",
+  retryCleanupJobs: "/products/image-cleanups/retry",
   cleanupJob: (jobId: number) => `/products/image-cleanups/${jobId}`,
   requeueCleanupJob: (jobId: number) =>
     `/products/image-cleanups/${jobId}/requeue`,
@@ -51,6 +52,7 @@ export const ORDER_ENDPOINTS = {
   mine: "/orders/my",
   byId: (orderId: number) => `/orders/${orderId}`,
   cancel: (orderId: number) => `/orders/${orderId}/cancel`,
+  vendorMy: "/orders/vendor/my",
   adminAll: "/orders/admin/all",
   adminStatus: (orderId: number) => `/orders/admin/${orderId}/status`,
 } as const;
@@ -59,6 +61,10 @@ export const PAYMENT_ENDPOINTS = {
   createOrder: (orderId: number) => `/payments/orders/${orderId}`,
   verify: "/payments/verify",
   refunds: "/payments/refunds/my",
+  adminRefund: (orderId: number) => `/payments/admin/refunds/${orderId}`,
+  adminRefundById: (refundId: number) => `/payments/admin/refunds/${refundId}`,
+  adminRefreshRefund: (refundId: number) =>
+    `/payments/admin/refunds/${refundId}/refresh`,
 } as const;
 
 export const REVIEW_ENDPOINTS = {

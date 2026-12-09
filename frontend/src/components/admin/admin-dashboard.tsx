@@ -10,19 +10,28 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import {
+  createAdminRefund,
   decideAdminVendor,
   getAdminApiErrorMessage,
   getAdminCleanupJob,
   getAdminCleanupJobs,
   getAdminOrders,
   getAdminVendors,
+  refreshAdminRefund,
   requeueAdminCleanupJob,
+  retryAdminCleanupJobs,
   updateAdminOrderStatus,
 } from "@/lib/api/admin";
 import { getMyProducts } from "@/lib/api/products";
 import { formatProductPrice } from "@/lib/format-product-price";
-import type { CleanupJobResponse, CleanupJobStatus } from "@/types/admin";
 import type {
+  AdminPaymentRefundResponse,
+  CleanupBatchResponse,
+  CleanupJobResponse,
+  CleanupJobStatus,
+} from "@/types/admin";
+import type {
+  OrderStatus,
   OrderResponse,
   OrderStatusUpdate,
 } from "@/types/order";
@@ -37,6 +46,13 @@ type AdminSection =
   | "cleanup"
   | "commerce";
 type AdminOrderStatus = OrderStatusUpdate["status"];
+const orderStatuses: OrderStatus[] = [
+  "pending",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
 
 type ResourceState<T> =
   | { status: "loading" }
@@ -79,8 +95,30 @@ function formatStatus(status: string): string {
   return status.replace(/_/g, " ");
 }
 
+function formatOrderStatusOption(status: string): string {
+  const label = formatStatus(status);
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+}
+
+function formatRefundNotice(orderId: number, status: string): string {
+  if (status === "processed") {
+    return `Razorpay reports the refund for order #${orderId} as processed.`;
+  }
+  if (status === "failed") {
+    return `Razorpay reports that the refund for order #${orderId} failed.`;
+  }
+  if (status === "unknown") {
+    return `Razorpay could not confirm the refund status for order #${orderId}. Check the status again before taking further action.`;
+  }
+  return `Refund request for order #${orderId} is pending with Razorpay.`;
+}
+
 function statusClass(status: string): string {
-  if (["approved", "active", "completed", "delivered", "paid"].includes(status)) {
+  if (
+    ["approved", "active", "completed", "delivered", "paid", "processed", "refunded"].includes(
+      status,
+    )
+  ) {
     return "bg-emerald-50 text-emerald-800";
   }
   if (["pending", "processing", "shipped"].includes(status)) {
@@ -97,23 +135,29 @@ function StatusBadge({ status }: { status: string }) {
     <span
       className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusClass(status)}`}
     >
-      {formatStatus(status)}
+      {formatOrderStatusOption(status)}
     </span>
   );
 }
 
 function formatOrderTransitions(order: OrderResponse): AdminOrderStatus[] {
-  if (order.status === "pending") {
-    if (order.payment_status === "paid") {
+  if (order.payment_status === "paid") {
+    if (order.status === "pending") {
       return ["processing"];
     }
-    return order.customer_can_cancel ? ["cancelled"] : [];
+    if (order.status === "processing") {
+      return ["shipped"];
+    }
+    if (order.status === "shipped") {
+      return ["delivered"];
+    }
   }
-  if (order.status === "processing" && order.payment_status === "paid") {
-    return ["shipped"];
-  }
-  if (order.status === "shipped" && order.payment_status === "paid") {
-    return ["delivered"];
+  if (
+    order.payment_status !== "paid" &&
+    !order.has_payment_session &&
+    ["pending", "processing", "shipped"].includes(order.status)
+  ) {
+    return ["cancelled"];
   }
   return [];
 }
@@ -163,12 +207,19 @@ export function AdminDashboard() {
   const cleanupPageRequestRef = useRef<AbortController | null>(null);
   const [selectedCleanupJob, setSelectedCleanupJob] =
     useState<CleanupJobResponse | null>(null);
-  const [loadingCleanupDetail, setLoadingCleanupDetail] = useState(false);
+  const [loadingCleanupDetailId, setLoadingCleanupDetailId] = useState<
+    number | null
+  >(null);
   const [vendorActionId, setVendorActionId] = useState<number | null>(null);
   const [orderActionId, setOrderActionId] = useState<number | null>(null);
+  const [refundActionId, setRefundActionId] = useState<number | null>(null);
+  const [refundsByOrder, setRefundsByOrder] = useState<
+    Record<number, AdminPaymentRefundResponse>
+  >({});
   const [cleanupAction, setCleanupAction] = useState<
     number | null
   >(null);
+  const [processingCleanupBatch, setProcessingCleanupBatch] = useState(false);
   const [selectedOrderStatuses, setSelectedOrderStatuses] = useState<
     Record<number, AdminOrderStatus | "">
   >({});
@@ -302,6 +353,7 @@ export function AdminDashboard() {
     setVendorError(null);
     setOrderNotice(null);
     setOrderError(null);
+    setRefundsByOrder({});
     setCleanupNotice(null);
     setCleanupError(null);
   }, [invalidateCleanupPagination]);
@@ -319,6 +371,15 @@ export function AdminDashboard() {
   ) {
     if (!accessToken) {
       setVendorError("Your administrator session is no longer available.");
+      return;
+    }
+    if (
+      decision === "approve" &&
+      vendor.vendor_status === "rejected" &&
+      !window.confirm(
+        `Review ${vendor.vendor_profile?.business_name ?? vendor.full_name}'s application details before reapproving this vendor?`,
+      )
+    ) {
       return;
     }
 
@@ -351,6 +412,89 @@ export function AdminDashboard() {
     }
   }
 
+  async function handleAdminRefund(order: OrderResponse) {
+    if (!accessToken) {
+      setOrderError("Your administrator session is no longer available.");
+      return;
+    }
+    if (
+      order.payment_status !== "paid" ||
+      !order.razorpay_payment_id ||
+      order.refund
+    ) {
+      setOrderError(
+        "A refund can only be initiated for a paid order with no existing refund operation.",
+      );
+      return;
+    }
+    if (
+      !window.confirm(
+        `Initiate a full Razorpay refund of ${formatProductPrice(Number(order.total_amount))} for order #${order.id}?`,
+      )
+    ) {
+      return;
+    }
+
+    setRefundActionId(order.id);
+    setOrderNotice(null);
+    setOrderError(null);
+    try {
+      const refund = await createAdminRefund(accessToken, order.id);
+      setRefundsByOrder((current) => ({
+        ...current,
+        [refund.order_id]: refund,
+      }));
+      setOrderNotice(formatRefundNotice(order.id, refund.status));
+      try {
+        setOrders({
+          status: "ready",
+          data: await getAdminOrders(accessToken),
+        });
+      } catch (error) {
+        setOrderError(
+          `The refund operation was recorded with status ${formatStatus(refund.status)}, but the order list could not be refreshed. ${getAdminApiErrorMessage(error)}`,
+        );
+      }
+    } catch (error) {
+      setOrderError(getAdminApiErrorMessage(error));
+    } finally {
+      setRefundActionId(null);
+    }
+  }
+
+  async function handleRefreshAdminRefund(orderId: number, refundId: number) {
+    if (!accessToken) {
+      setOrderError("Your administrator session is no longer available.");
+      return;
+    }
+
+    setRefundActionId(orderId);
+    setOrderNotice(null);
+    setOrderError(null);
+    try {
+      const refund = await refreshAdminRefund(accessToken, refundId);
+      setRefundsByOrder((current) => ({
+        ...current,
+        [refund.order_id]: refund,
+      }));
+      setOrderNotice(formatRefundNotice(orderId, refund.status));
+      try {
+        setOrders({
+          status: "ready",
+          data: await getAdminOrders(accessToken),
+        });
+      } catch (error) {
+        setOrderError(
+          `Refund status is ${formatStatus(refund.status)}, but the order list could not be refreshed. ${getAdminApiErrorMessage(error)}`,
+        );
+      }
+    } catch (error) {
+      setOrderError(getAdminApiErrorMessage(error));
+    } finally {
+      setRefundActionId(null);
+    }
+  }
+
   async function handleOrderStatusUpdate(orderId: number) {
     if (!accessToken) {
       setOrderError("Your administrator session is no longer available.");
@@ -360,6 +504,14 @@ export function AdminDashboard() {
     const nextStatus = selectedOrderStatuses[orderId];
     if (!nextStatus) {
       setOrderError("Choose an available next status before saving.");
+      return;
+    }
+    if (
+      nextStatus === "cancelled" &&
+      !window.confirm(
+        `Cancel order #${orderId}? This cannot be undone and will restore eligible stock.`,
+      )
+    ) {
       return;
     }
 
@@ -465,15 +617,52 @@ export function AdminDashboard() {
       setCleanupError("Your administrator session is no longer available.");
       return;
     }
+    if (selectedCleanupJob?.id === jobId) {
+      setSelectedCleanupJob(null);
+      return;
+    }
 
-    setLoadingCleanupDetail(true);
+    setLoadingCleanupDetailId(jobId);
     setCleanupError(null);
     try {
       setSelectedCleanupJob(await getAdminCleanupJob(accessToken, jobId));
     } catch (error) {
       setCleanupError(getAdminApiErrorMessage(error));
     } finally {
-      setLoadingCleanupDetail(false);
+      setLoadingCleanupDetailId(null);
+    }
+  }
+
+  async function handleProcessDueCleanupJobs() {
+    if (!accessToken) {
+      setCleanupError("Your administrator session is no longer available.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Process up to 25 due product image cleanup jobs? The server checks that each image is no longer referenced before deleting it.",
+      )
+    ) {
+      return;
+    }
+
+    setProcessingCleanupBatch(true);
+    setCleanupNotice(null);
+    setCleanupError(null);
+    try {
+      const result: CleanupBatchResponse =
+        await retryAdminCleanupJobs(accessToken);
+      setCleanupNotice(
+        `Cleanup batch finished: ${result.claimed} claimed, ${result.deleted} deleted, ${result.retrying} scheduled to retry, ${result.failed} failed, and ${result.deferred_referenced} deferred because the image is still referenced.`,
+      );
+      invalidateCleanupPagination();
+      setSelectedCleanupJob(null);
+      setCleanupJobs({ status: "loading" });
+      setCleanupReloadVersion((version) => version + 1);
+    } catch (error) {
+      setCleanupError(getAdminApiErrorMessage(error));
+    } finally {
+      setProcessingCleanupBatch(false);
     }
   }
 
@@ -603,6 +792,8 @@ export function AdminDashboard() {
           <OrdersSection
             orders={orders}
             actionId={orderActionId}
+            refundActionId={refundActionId}
+            refunds={refundsByOrder}
             selectedStatuses={selectedOrderStatuses}
             notice={orderNotice}
             error={orderError}
@@ -613,6 +804,8 @@ export function AdminDashboard() {
               }))
             }
             onUpdate={handleOrderStatusUpdate}
+            onRefund={handleAdminRefund}
+            onRefreshRefund={handleRefreshAdminRefund}
           />
         )}
         {activeSection === "commerce" && <CommerceManagement />}
@@ -622,14 +815,16 @@ export function AdminDashboard() {
             hasMore={hasMoreCleanupJobs}
             filter={cleanupFilter}
             selectedJob={selectedCleanupJob}
-            loadingDetail={loadingCleanupDetail}
+            loadingDetailId={loadingCleanupDetailId}
             loadingMore={loadingMoreJobs}
+            processingBatch={processingCleanupBatch}
             paginationError={cleanupPaginationError}
             action={cleanupAction}
             notice={cleanupNotice}
             error={cleanupError}
             onFilterChange={handleCleanupFilterChange}
             onLoadMore={handleLoadMoreCleanupJobs}
+            onProcessDueJobs={handleProcessDueCleanupJobs}
             onSelectJob={handleCleanupDetail}
             onRequeue={handleRequeueCleanupJob}
           />
@@ -771,8 +966,8 @@ function VendorsSection({
           Vendor management
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Approval decisions are available only for vendors whose status is
-          pending. The backend remains authoritative for each decision.
+          Review each vendor profile before deciding. Rejected vendors may be
+          reapproved; the backend remains authoritative for every decision.
         </p>
       </div>
       {notice && (
@@ -800,6 +995,7 @@ function VendorsSection({
             const businessDescription = profile?.business_description;
             const vendorStatus = vendor.vendor_status ?? "unknown";
             const isPending = vendor.vendor_status === "pending";
+            const isRejected = vendor.vendor_status === "rejected";
             return (
               <Card
                 key={vendor.id}
@@ -823,26 +1019,38 @@ function VendorsSection({
                     </p>
                   )}
                   {profile && (
-                    <p className="text-xs text-muted">
-                      Vendor #{vendor.id} | Joined {formatDate(vendor.created_at)}
-                    </p>
+                    <div className="space-y-1 text-xs text-muted">
+                      <p>
+                        Contact: {profile.contact_phone} | Address:{" "}
+                        {profile.business_address}
+                      </p>
+                      <p>
+                        Vendor #{vendor.id} | Joined {formatDate(vendor.created_at)}
+                      </p>
+                    </div>
                   )}
                 </div>
-                {isPending && (
+                {(isPending || isRejected) && (
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Button
                       disabled={actionId !== null}
                       onClick={() => onDecision(vendor, "approve")}
                     >
-                      {actionId === vendor.id ? "Saving..." : "Approve vendor"}
+                      {actionId === vendor.id
+                        ? "Saving..."
+                        : isRejected
+                          ? "Reapprove vendor"
+                          : "Approve vendor"}
                     </Button>
-                    <Button
-                      disabled={actionId !== null}
-                      onClick={() => onDecision(vendor, "reject")}
-                      variant="outline"
-                    >
-                      {actionId === vendor.id ? "Saving..." : "Reject vendor"}
-                    </Button>
+                    {isPending ? (
+                      <Button
+                        disabled={actionId !== null}
+                        onClick={() => onDecision(vendor, "reject")}
+                        variant="outline"
+                      >
+                        {actionId === vendor.id ? "Saving..." : "Reject vendor"}
+                      </Button>
+                    ) : null}
                   </div>
                 )}
               </Card>
@@ -927,19 +1135,27 @@ function ProductsSection({
 function OrdersSection({
   orders,
   actionId,
+  refundActionId,
+  refunds,
   selectedStatuses,
   notice,
   error,
   onStatusSelect,
   onUpdate,
+  onRefund,
+  onRefreshRefund,
 }: {
   orders: ResourceState<OrderResponse[]>;
   actionId: number | null;
+  refundActionId: number | null;
+  refunds: Record<number, AdminPaymentRefundResponse>;
   selectedStatuses: Record<number, AdminOrderStatus | "">;
   notice: string | null;
   error: string | null;
   onStatusSelect: (orderId: number, status: AdminOrderStatus | "") => void;
   onUpdate: (orderId: number) => void;
+  onRefund: (order: OrderResponse) => void;
+  onRefreshRefund: (orderId: number, refundId: number) => void;
 }) {
   return (
     <div className="space-y-5">
@@ -948,8 +1164,8 @@ function OrdersSection({
           Order management
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Available status changes reflect the order and payment fields
-          returned by the API. The backend validates every transition.
+          All lifecycle statuses are listed; only transitions allowed by the
+          order and payment state can be selected.
         </p>
       </div>
       {notice && (
@@ -957,7 +1173,7 @@ function OrdersSection({
           {notice}
         </p>
       )}
-      {error && <ErrorState title="Order update failed" message={error} />}
+      {error && <ErrorState title="Order action failed" message={error} />}
       {orders.status === "loading" && (
         <LoadingIndicator label="Loading orders..." />
       )}
@@ -975,6 +1191,11 @@ function OrdersSection({
           {orders.data.map((order) => {
             const transitions = formatOrderTransitions(order);
             const selectedStatus = selectedStatuses[order.id] ?? "";
+            const refund = refunds[order.id] ?? order.refund;
+            const canStartRefund =
+              order.payment_status === "paid" &&
+              Boolean(order.razorpay_payment_id) &&
+              !refund;
             return (
               <Card key={order.id} className="space-y-5 p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1029,6 +1250,55 @@ function OrdersSection({
                         {formatProductPrice(Number(order.total_amount))}
                       </span>
                     </div>
+                    {refund ? (
+                      <div className="grid gap-2 rounded-xl border border-border bg-soft p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-medium text-foreground">
+                            Razorpay refund
+                          </span>
+                          <StatusBadge status={refund.status} />
+                        </div>
+                        {refund.status === "pending" ||
+                        refund.status === "unknown" ? (
+                          <Button
+                            disabled={
+                              actionId !== null || refundActionId !== null
+                            }
+                            onClick={() =>
+                              onRefreshRefund(order.id, refund.id)
+                            }
+                            variant="outline"
+                          >
+                            {refundActionId === order.id
+                              ? "Checking..."
+                              : "Check refund status"}
+                          </Button>
+                        ) : (
+                          <p className="text-xs leading-5 text-muted">
+                            A refund operation already exists; a second refund
+                            cannot be initiated.
+                          </p>
+                        )}
+                      </div>
+                    ) : canStartRefund ? (
+                      <Button
+                        disabled={
+                          actionId !== null || refundActionId !== null
+                        }
+                        onClick={() => onRefund(order)}
+                        variant="outline"
+                      >
+                        {refundActionId === order.id
+                          ? "Submitting refund..."
+                          : "Initiate full refund"}
+                      </Button>
+                    ) : order.payment_status === "paid" &&
+                      !order.razorpay_payment_id ? (
+                      <p className="text-xs leading-5 text-muted">
+                        Refund unavailable: the verified Razorpay payment
+                        reference is missing.
+                      </p>
+                    ) : null}
                     <label
                       className="text-sm font-medium text-foreground"
                       htmlFor={`order-status-${order.id}`}
@@ -1038,7 +1308,7 @@ function OrdersSection({
                     <select
                       id={`order-status-${order.id}`}
                       className="min-h-11 rounded-xl border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
-                      disabled={transitions.length === 0 || actionId !== null}
+                      disabled={actionId !== null}
                       onChange={(event) =>
                         onStatusSelect(
                           order.id,
@@ -1048,11 +1318,25 @@ function OrdersSection({
                       value={selectedStatus}
                     >
                       <option value="">No change</option>
-                      {transitions.map((nextStatus) => (
-                        <option key={nextStatus} value={nextStatus}>
-                          {formatStatus(nextStatus)}
-                        </option>
-                      ))}
+                      {orderStatuses.map((status) => {
+                        const isCurrent = status === order.status;
+                        const isAvailable =
+                          status !== "pending" && transitions.includes(status);
+                        return (
+                          <option
+                            key={status}
+                            value={status}
+                            disabled={!isAvailable || isCurrent}
+                          >
+                            {formatOrderStatusOption(status)}
+                            {isCurrent
+                              ? " (current)"
+                              : isAvailable
+                                ? ""
+                                : " (not available)"}
+                          </option>
+                        );
+                      })}
                     </select>
                     {transitions.length === 0 ? (
                       <p className="text-xs leading-5 text-muted">
@@ -1082,14 +1366,16 @@ function CleanupSection({
   hasMore,
   filter,
   selectedJob,
-  loadingDetail,
+  loadingDetailId,
   loadingMore,
+  processingBatch,
   paginationError,
   action,
   notice,
   error,
   onFilterChange,
   onLoadMore,
+  onProcessDueJobs,
   onSelectJob,
   onRequeue,
 }: {
@@ -1097,30 +1383,40 @@ function CleanupSection({
   hasMore: boolean;
   filter: CleanupJobStatus | "";
   selectedJob: CleanupJobResponse | null;
-  loadingDetail: boolean;
+  loadingDetailId: number | null;
   loadingMore: boolean;
+  processingBatch: boolean;
   paginationError: string | null;
   action: number | null;
   notice: string | null;
   error: string | null;
   onFilterChange: (status: CleanupJobStatus | "") => void;
   onLoadMore: () => void;
+  onProcessDueJobs: () => void;
   onSelectJob: (jobId: number) => void;
   onRequeue: (job: CleanupJobResponse) => void;
 }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xl font-semibold text-foreground">
             Product image cleanup
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
-            Inspect the durable cleanup queue and requeue exhausted failures.
-            Retry processing is bounded by the backend and never bypasses its
-            reference checks.
+            Jobs are created when product images are removed or replaced.
+            Processing retries due jobs and checks that products no longer
+            reference each image before deletion. Exhausted failures can be
+            requeued with an audit record.
           </p>
         </div>
+        <Button
+          disabled={processingBatch || action !== null}
+          onClick={onProcessDueJobs}
+          variant="outline"
+        >
+          {processingBatch ? "Processing due jobs..." : "Process due jobs"}
+        </Button>
       </div>
       {notice && (
         <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900" role="status">
@@ -1165,50 +1461,64 @@ function CleanupSection({
       {jobs.status === "ready" && jobs.data.length > 0 && (
         <div className="space-y-3">
           {jobs.data.map((job) => (
-            <Card
-              key={job.id}
-              className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between"
-            >
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-semibold text-foreground">
-                    Cleanup job #{job.id}
-                  </h3>
-                  <StatusBadge status={job.status} />
-                </div>
-                <p className="break-all font-mono text-xs text-muted">
-                  {job.public_id}
-                </p>
-                <p className="text-sm text-muted">
-                  Attempts: {job.attempt_count} | Manual requeues:{" "}
-                  {job.manual_requeue_count} | Created {formatDate(job.created_at)}
-                </p>
-                {job.last_error_code && (
-                  <p className="text-xs text-muted">
-                    Last safe error code: {job.last_error_code}
+            <div key={job.id} className="space-y-3">
+              <Card className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-foreground">
+                      Cleanup job #{job.id}
+                    </h3>
+                    <StatusBadge status={job.status} />
+                  </div>
+                  <p className="break-all font-mono text-xs text-muted">
+                    {job.public_id}
                   </p>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={loadingDetail}
-                  onClick={() => onSelectJob(job.id)}
-                  variant="outline"
-                >
-                  {loadingDetail ? "Loading..." : "View details"}
-                </Button>
-                {job.status === "failed" &&
-                  job.attempt_count >= 8 &&
-                  job.manual_requeue_count < 3 && (
-                    <Button
-                      disabled={action !== null}
-                      onClick={() => onRequeue(job)}
-                    >
-                      {action === job.id ? "Requeueing..." : "Requeue job"}
-                    </Button>
+                  <p className="text-sm text-muted">
+                    Attempts: {job.attempt_count} | Manual requeues:{" "}
+                    {job.manual_requeue_count} | Created{" "}
+                    {formatDate(job.created_at)}
+                  </p>
+                  {job.last_error_code && (
+                    <p className="text-xs text-muted">
+                      Last safe error code: {job.last_error_code}
+                    </p>
                   )}
-              </div>
-            </Card>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={loadingDetailId !== null}
+                    onClick={() => onSelectJob(job.id)}
+                    variant="outline"
+                  >
+                    {loadingDetailId === job.id
+                      ? "Loading..."
+                      : selectedJob?.id === job.id
+                        ? "Hide details"
+                        : "View details"}
+                  </Button>
+                  {job.status === "failed" &&
+                    job.attempt_count >= 8 &&
+                    job.manual_requeue_count < 3 && (
+                      <Button
+                        disabled={action !== null || processingBatch}
+                        onClick={() => onRequeue(job)}
+                      >
+                        {action === job.id ? "Requeueing..." : "Requeue job"}
+                      </Button>
+                    )}
+                </div>
+              </Card>
+              {loadingDetailId === job.id && (
+                <LoadingIndicator label={`Loading details for cleanup job ${job.id}...`} />
+              )}
+              {selectedJob?.id === job.id && (
+                <CleanupJobDetails
+                  job={selectedJob}
+                  onRequeue={() => onRequeue(selectedJob)}
+                  action={action}
+                />
+              )}
+            </div>
           ))}
           {paginationError && (
             <ErrorState title="Could not load more jobs" message={paginationError} />
@@ -1225,14 +1535,6 @@ function CleanupSection({
             </div>
           )}
         </div>
-      )}
-      {loadingDetail && <LoadingIndicator label="Loading cleanup job details..." />}
-      {selectedJob && (
-        <CleanupJobDetails
-          job={selectedJob}
-          onRequeue={() => onRequeue(selectedJob)}
-          action={action}
-        />
       )}
     </div>
   );

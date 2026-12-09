@@ -8,10 +8,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.models import Product, User
+from app.models import Notification, PaymentRefund, Product, User
 from app.routes import cart as cart_routes
 from app.routes import orders as order_routes
-from app.schemas import CartItemAdd, CartItemUpdate, OrderCreate
+from app.schemas import CartItemAdd, CartItemUpdate, OrderCreate, OrderResponse
 
 
 class CustomerShoppingRegressionTests(unittest.TestCase):
@@ -119,6 +119,7 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             self.customer,
         )
         self.assertEqual(order.total_amount, Decimal("51.00"))
+        self.assertTrue(order.customer_can_cancel)
         self.session.refresh(self.product)
         self.assertEqual(self.product.stock, 1)
 
@@ -147,5 +148,204 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             self.customer,
         )
         self.assertEqual(cancelled.status, "cancelled")
+        tracking = order_routes.get_order_tracking(
+            order.id,
+            self.session,
+            self.customer,
+        )
+        self.assertEqual(tracking["current_status"], "cancelled")
+        self.assertEqual(tracking["events"][-1].new_status, "cancelled")
+        self.assertEqual(
+            tracking["events"][-1].actor_user_id,
+            self.customer.id,
+        )
+        self.assertEqual(
+            self.session.query(Notification)
+            .filter(
+                Notification.order_id == order.id,
+                Notification.body == f"Order #{order.id} is now cancelled.",
+            )
+            .count(),
+            1,
+        )
         self.session.refresh(self.product)
         self.assertEqual(self.product.stock, 3)
+
+    def test_customer_cannot_cancel_paid_or_payment_session_orders(self):
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        order = order_routes.create_order(
+            OrderCreate(shipping_address="1 Regression Road, Test City"),
+            self.session,
+            self.customer,
+        )
+        order.payment_status = "paid"
+        self.session.commit()
+
+        with self.assertRaises(HTTPException) as paid_order:
+            order_routes.cancel_order(order.id, self.session, self.customer)
+        self.assertEqual(paid_order.exception.status_code, 409)
+
+        order.payment_status = "pending"
+        order.razorpay_order_id = "order_payment_attempt"
+        self.session.commit()
+        self.assertFalse(order.customer_can_cancel)
+        with self.assertRaises(HTTPException) as payment_session:
+            order_routes.cancel_order(order.id, self.session, self.customer)
+        self.assertEqual(payment_session.exception.status_code, 409)
+        self.assertEqual(order.status, "pending")
+        self.session.refresh(self.product)
+        self.assertEqual(self.product.stock, 2)
+
+    def test_vendor_order_metrics_are_paid_and_vendor_scoped(self):
+        other_vendor = self.add_user("vendor", "approved")
+        other_product = Product(
+            name="Other vendor product",
+            description="A product owned by another vendor",
+            price=Decimal("10.00"),
+            stock=4,
+            category="Regression",
+            vendor_id=other_vendor.id,
+        )
+        self.session.add(other_product)
+        self.session.commit()
+        self.session.refresh(other_product)
+
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=2),
+            self.session,
+            self.customer,
+        )
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=other_product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        order = order_routes.create_order(
+            OrderCreate(shipping_address="Shared vendor order address"),
+            self.session,
+            self.customer,
+        )
+
+        unpaid_metrics = order_routes.get_vendor_orders(
+            self.session,
+            self.vendor,
+        )[0]
+        self.assertEqual(unpaid_metrics["items"][0]["units_sold"], 0)
+        self.assertEqual(
+            unpaid_metrics["items"][0]["sales_revenue"],
+            Decimal("0.00"),
+        )
+
+        order.payment_status = "paid"
+        order.status = "delivered"
+        self.session.commit()
+        paid_vendor_metrics = order_routes.get_vendor_orders(
+            self.session,
+            self.vendor,
+        )[0]
+        other_vendor_metrics = order_routes.get_vendor_orders(
+            self.session,
+            other_vendor,
+        )[0]
+
+        self.assertEqual(
+            [item["product_id"] for item in paid_vendor_metrics["items"]],
+            [self.product.id],
+        )
+        self.assertEqual(paid_vendor_metrics["items"][0]["units_sold"], 2)
+        self.assertEqual(
+            paid_vendor_metrics["items"][0]["delivered_quantity"],
+            2,
+        )
+        self.assertEqual(
+            paid_vendor_metrics["items"][0]["sales_revenue"],
+            Decimal("51.00"),
+        )
+        self.assertEqual(
+            other_vendor_metrics["items"][0]["sales_revenue"],
+            Decimal("10.00"),
+        )
+
+        refund = PaymentRefund(
+            order_id=order.id,
+            payment_id="payment_vendor_metrics",
+            amount=6100,
+            captured_amount=6100,
+            currency="INR",
+            status="processed",
+            idempotency_key="vendor-metrics-refund-idempotency",
+            receipt="vendor-metrics-refund",
+            request_body='{"amount":6100}',
+        )
+        self.session.add(refund)
+        self.session.commit()
+        refunded_metrics = order_routes.get_vendor_orders(
+            self.session,
+            self.vendor,
+        )[0]
+
+        self.assertEqual(refunded_metrics["items"][0]["units_sold"], 0)
+        self.assertEqual(
+            refunded_metrics["items"][0]["sales_revenue"],
+            Decimal("0.00"),
+        )
+
+    def test_order_response_includes_an_existing_refund_operation(self):
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        order = order_routes.create_order(
+            OrderCreate(shipping_address="1 Regression Road, Test City"),
+            self.session,
+            self.customer,
+        )
+        refund = PaymentRefund(
+            order_id=order.id,
+            payment_id="payment_reference",
+            amount=2550,
+            captured_amount=2550,
+            currency="INR",
+            status="pending",
+            idempotency_key="refund_idempotency_key",
+            receipt="nexcart-refund-test",
+            request_body='{"amount":2550,"receipt":"nexcart-refund-test"}',
+        )
+        self.session.add(refund)
+        self.session.commit()
+        self.session.refresh(order)
+
+        response = OrderResponse.model_validate(order)
+
+        self.assertIsNotNone(response.refund)
+        self.assertEqual(response.refund.id, refund.id)
+        self.assertEqual(response.refund.status, "pending")
+
+    def test_order_response_preserves_null_legacy_accounting_values(self):
+        response = OrderResponse.model_validate({
+            "id": 19,
+            "user_id": self.customer.id,
+            "shipping_address": "Existing address",
+            "total_amount": "2499.00",
+            "subtotal_amount": None,
+            "discount_amount": None,
+            "coupon_code": None,
+            "status": "pending",
+            "payment_status": "paid",
+            "customer_can_cancel": False,
+            "created_at": "2026-12-07T18:20:39.271978+05:30",
+            "delivered_at": None,
+            "customer_can_request_return": False,
+            "has_payment_session": True,
+            "razorpay_payment_id": "payment-reference",
+            "items": [],
+            "refund": None,
+        })
+
+        self.assertIsNone(response.subtotal_amount)
+        self.assertIsNone(response.discount_amount)

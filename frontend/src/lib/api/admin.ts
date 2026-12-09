@@ -1,6 +1,14 @@
 import { ApiError, apiClient } from "@/lib/api/client";
-import { ADMIN_ENDPOINTS, ORDER_ENDPOINTS } from "@/lib/api/endpoints";
-import type { CleanupJobResponse } from "@/types/admin";
+import {
+  ADMIN_ENDPOINTS,
+  ORDER_ENDPOINTS,
+  PAYMENT_ENDPOINTS,
+} from "@/lib/api/endpoints";
+import type {
+  AdminPaymentRefundResponse,
+  CleanupBatchResponse,
+  CleanupJobResponse,
+} from "@/types/admin";
 import type { AdminVendorResponse } from "@/types/vendor";
 import type { OrderResponse, OrderStatusUpdate } from "@/types/order";
 
@@ -87,6 +95,42 @@ export async function updateAdminOrderStatus(
   );
 }
 
+export async function createAdminRefund(
+  accessToken: string,
+  orderId: number,
+): Promise<AdminPaymentRefundResponse> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) {
+    throw new RangeError("Order ID must be a positive integer.");
+  }
+
+  return requireObject(
+    await apiClient.post<AdminPaymentRefundResponse>(
+      PAYMENT_ENDPOINTS.adminRefund(orderId),
+      undefined,
+      { accessToken },
+    ),
+    "refund",
+  );
+}
+
+export async function refreshAdminRefund(
+  accessToken: string,
+  refundId: number,
+): Promise<AdminPaymentRefundResponse> {
+  if (!Number.isSafeInteger(refundId) || refundId < 1) {
+    throw new RangeError("Refund ID must be a positive integer.");
+  }
+
+  return requireObject(
+    await apiClient.post<AdminPaymentRefundResponse>(
+      PAYMENT_ENDPOINTS.adminRefreshRefund(refundId),
+      undefined,
+      { accessToken },
+    ),
+    "refund",
+  );
+}
+
 export async function getAdminCleanupJobs(
   accessToken: string,
   options: {
@@ -138,6 +182,19 @@ export async function getAdminCleanupJob(
       { accessToken },
     ),
     "cleanup job",
+  );
+}
+
+export async function retryAdminCleanupJobs(
+  accessToken: string,
+): Promise<CleanupBatchResponse> {
+  return requireObject(
+    await apiClient.post<CleanupBatchResponse>(
+      ADMIN_ENDPOINTS.retryCleanupJobs,
+      undefined,
+      { accessToken },
+    ),
+    "cleanup batch",
   );
 }
 

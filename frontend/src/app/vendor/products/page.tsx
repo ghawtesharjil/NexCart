@@ -165,16 +165,16 @@ function ManageVendorProducts() {
             description="Create your first product using the form above. Your listings will appear here."
           />
         ) : (
-          <ul className="grid gap-4">
+          <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {currentLoadState.products.map((product) => (
               <li key={product.id}>
-                <Card className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                  <div className="flex min-w-0 items-center gap-4">
+                <Card className="flex h-full flex-col gap-5 p-5 sm:p-6">
+                  <div className="flex min-w-0 items-start gap-4">
                     <ProductImage
                       alt={product.name}
                       imageUrl={product.image_url}
                       sizes="80px"
-                      className="h-20 w-20 shrink-0 rounded-xl"
+                      className="h-20 w-20 shrink-0 rounded-xl sm:h-24 sm:w-24"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand">
@@ -195,10 +195,11 @@ function ManageVendorProducts() {
                     </div>
                   </div>
                   <Link
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    aria-label={`Edit ${product.name}`}
+                    className="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                     href={`/vendor/products/${product.id}/edit`}
                   >
-                    Edit {product.name}
+                    Edit
                   </Link>
                 </Card>
               </li>

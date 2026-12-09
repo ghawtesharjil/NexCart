@@ -31,7 +31,7 @@
 | `PUT` | `/vendors/profile/me` | Vendor | Implemented; accepts profile updates. |
 | `GET` | `/products/image-cleanups?status=&limit=&offset=` | Admin | Implemented in admin dashboard. Page size 1–100; status is pending/processing/completed/failed. |
 | `GET` | `/products/image-cleanups/{cleanup_job_id}` | Admin | Implemented in admin dashboard; includes requeue audit history. |
-| `POST` | `/products/image-cleanups/retry` | Admin | Exists in backend but is not exposed in the current frontend UI/API wrapper. Processes one due batch. |
+| `POST` | `/products/image-cleanups/retry` | Admin | Implemented in the image-cleanup section; processes one bounded batch of due jobs and reports per-result counts. |
 | `POST` | `/products/image-cleanups/{cleanup_job_id}/requeue` | Admin | Implemented in admin dashboard for exhausted jobs; bounded and audited by backend. |
 
 ## Customer wishlists

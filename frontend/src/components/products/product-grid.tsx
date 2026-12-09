@@ -11,7 +11,7 @@ export function ProductGrid({
   return (
     <ul
       aria-label={label}
-      className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-8 xl:grid-cols-3 2xl:grid-cols-4"
     >
       {products.map((product) => (
         <li key={product.id}>

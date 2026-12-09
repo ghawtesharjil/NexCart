@@ -1,6 +1,11 @@
 import { ApiError, apiClient } from "@/lib/api/client";
 import { ORDER_ENDPOINTS } from "@/lib/api/endpoints";
-import type { OrderCreate, OrderResponse } from "@/types/order";
+import type {
+  OrderCreate,
+  OrderResponse,
+  VendorOrderItemResponse,
+  VendorOrderResponse,
+} from "@/types/order";
 import type { OrderTracking } from "@/types/phase6";
 
 export const ORDER_CREATION_TIMEOUT_MS = 25_000;
@@ -13,6 +18,64 @@ function requireOrderResponse(
   }
 
   return response;
+}
+
+function isNonnegativeInteger(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  );
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value > 0
+  );
+}
+
+function isMoneyString(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    Number.isFinite(Number(value)) &&
+    Number(value) >= 0
+  );
+}
+
+function isVendorOrderItem(
+  value: unknown,
+): value is VendorOrderItemResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  return (
+    isPositiveInteger(item.product_id) &&
+    typeof item.product_name === "string" &&
+    isPositiveInteger(item.quantity) &&
+    isMoneyString(item.unit_price) &&
+    isMoneyString(item.line_total) &&
+    isNonnegativeInteger(item.units_sold) &&
+    isNonnegativeInteger(item.delivered_quantity) &&
+    isMoneyString(item.sales_revenue)
+  );
+}
+
+function isVendorOrder(value: unknown): value is VendorOrderResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const order = value as Record<string, unknown>;
+  return (
+    isPositiveInteger(order.order_id) &&
+    typeof order.created_at === "string" &&
+    typeof order.status === "string" &&
+    Array.isArray(order.items) &&
+    order.items.every(isVendorOrderItem)
+  );
 }
 
 export async function createOrder(
@@ -50,6 +113,20 @@ export async function getMyOrders(
     throw new Error("The order service did not return an order list.");
   }
 
+  return orders;
+}
+
+export async function getVendorOrders(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<VendorOrderResponse[]> {
+  const orders = await apiClient.get<unknown>(ORDER_ENDPOINTS.vendorMy, {
+    accessToken,
+    signal,
+  });
+  if (!Array.isArray(orders) || !orders.every(isVendorOrder)) {
+    throw new Error("The vendor order service returned invalid order data.");
+  }
   return orders;
 }
 

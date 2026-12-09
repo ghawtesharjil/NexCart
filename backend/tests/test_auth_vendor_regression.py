@@ -232,6 +232,14 @@ class AuthVendorRegressionTests(unittest.TestCase):
             get_approved_vendor(rejected)
         self.assertEqual(rejected_vendor.exception.status_code, 403)
 
+        reapproved = admin_routes.approve_vendor(
+            pending_vendor.id,
+            self.session,
+            self.admin,
+        )
+        self.assertEqual(reapproved.vendor_status, "approved")
+        self.assertEqual(get_approved_vendor(reapproved).id, pending_vendor.id)
+
     def test_admin_routes_are_guarded_by_admin_dependency(self):
         for route in admin_routes.router.routes:
             dependency_calls = {
