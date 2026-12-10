@@ -26,7 +26,7 @@ export function ProductSection({
       <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2
-            className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+            className="font-editorial text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl"
             id={id ? `${id}-title` : undefined}
           >
             {title}
@@ -37,7 +37,7 @@ export function ProductSection({
         </div>
         <Link
           href={actionHref}
-          className="inline-flex min-h-10 shrink-0 items-center self-start rounded-lg px-3 text-sm font-semibold text-brand transition hover:bg-soft sm:self-auto"
+          className="inline-flex min-h-10 shrink-0 items-center self-start rounded-full px-4 text-sm font-semibold text-brand transition hover:bg-soft sm:self-auto"
         >
           {actionLabel}
           <span aria-hidden="true" className="ml-2">

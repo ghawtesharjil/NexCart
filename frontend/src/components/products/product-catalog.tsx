@@ -120,7 +120,7 @@ function CatalogSkeleton() {
       {Array.from({ length: 8 }, (_, index) => (
         <li
           aria-hidden="true"
-          className="overflow-hidden rounded-2xl border border-border bg-white"
+          className="overflow-hidden rounded-3xl border border-border bg-surface-raised"
           key={index}
         >
           <div className="aspect-[4/3] animate-pulse bg-soft" />
@@ -349,7 +349,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
         <p className="text-sm font-semibold uppercase tracking-[0.15em] text-brand">
           {initialState.category ? "Browse a category" : "NexCart catalog"}
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <h1 className="mt-2 font-editorial text-4xl font-normal tracking-tight text-foreground sm:text-5xl">
           {pageTitle}
         </h1>
         {initialState.query ? (
@@ -383,7 +383,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
       <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside
           aria-label="Product filters"
-          className="hidden rounded-2xl border border-border bg-white p-5 lg:block"
+          className="hidden rounded-3xl border border-border/80 bg-surface-raised p-5 shadow-[0_12px_34px_-28px_rgba(25,38,30,0.42)] lg:block"
         >
           <h2 className="mb-5 text-lg font-semibold text-foreground">
             Filter products
@@ -409,7 +409,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
                   Sort by
                 </label>
                 <select
-                  className="min-h-10 rounded-xl border border-border bg-white px-3 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+                  className="min-h-10 rounded-xl border border-border bg-surface-raised px-3 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
                   id="catalog-sort"
                   onChange={(event) => handleSortChange(event.target.value)}
                   value={initialState.sort}
@@ -438,7 +438,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
 
           <section
             aria-labelledby="mobile-filters-heading"
-            className="mb-5 rounded-2xl border border-border bg-white p-5 lg:hidden"
+            className="mb-5 rounded-3xl border border-border/80 bg-surface-raised p-5 shadow-[0_12px_34px_-28px_rgba(25,38,30,0.42)] lg:hidden"
             hidden={!mobileFiltersOpen}
             id="mobile-product-filters"
           >
@@ -465,7 +465,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
             <div className="mb-5 flex flex-wrap items-center gap-2">
               {activeFilters.map((filter) => (
                 <span
-                  className="inline-flex min-h-9 min-w-0 max-w-full flex-wrap items-center gap-2 rounded-full border border-border bg-white px-3 py-1 text-xs font-medium text-foreground"
+                  className="inline-flex min-h-9 min-w-0 max-w-full flex-wrap items-center gap-2 rounded-full border border-border bg-surface-raised px-3 py-1 text-xs font-medium text-foreground shadow-sm"
                   key={filter.key}
                 >
                   <span className="min-w-0 break-words">{filter.label}</span>

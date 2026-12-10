@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     Numeric,
     ForeignKey,
+    ForeignKeyConstraint,
     UniqueConstraint,
     text,
 )
@@ -1031,3 +1032,117 @@ class Notification(Base):
         server_default=func.now(),
     )
     read_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id",
+            "user_id",
+            name="uq_chat_sessions_session_user",
+        ),
+        Index("ix_chat_sessions_user_updated", "user_id", "updated_at"),
+    )
+
+    session_id = Column(String(36), primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey(
+            "users.id",
+            name="fk_chat_sessions_user",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    messages = relationship(
+        "ChatMessage",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.created_at",
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "user_id"],
+            ["chat_sessions.session_id", "chat_sessions.user_id"],
+            name="fk_chat_messages_session_owner",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "role IN ('user', 'assistant')",
+            name="ck_chat_messages_role",
+        ),
+        Index(
+            "ix_chat_messages_session_created",
+            "session_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_chat_messages_user_session_created",
+            "user_id",
+            "session_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey(
+            "users.id",
+            name="fk_chat_messages_user",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+    session_id = Column(String(36), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    content = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    session = relationship("ChatSession", back_populates="messages")
+
+
+class ChatRateLimit(Base):
+    __tablename__ = "chat_rate_limits"
+    __table_args__ = (
+        CheckConstraint(
+            "request_count >= 0",
+            name="ck_chat_rate_limits_request_count",
+        ),
+    )
+
+    user_id = Column(
+        Integer,
+        ForeignKey(
+            "users.id",
+            name="fk_chat_rate_limits_user",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+    window_started_at = Column(DateTime(timezone=True), nullable=False)
+    request_count = Column(Integer, nullable=False)

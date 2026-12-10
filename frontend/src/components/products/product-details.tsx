@@ -163,7 +163,7 @@ export function ProductDetails({
       : 1;
 
   return (
-    <div className="grid gap-12">
+    <div className="grid gap-12 pb-24 sm:pb-0">
     <article className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-12">
       <ProductImageGallery
         images={
@@ -174,17 +174,17 @@ export function ProductDetails({
         productName={product.name}
       />
 
-      <div className="flex min-w-0 flex-col items-start">
+      <div className="flex min-w-0 flex-col items-start rounded-3xl border border-border/80 bg-surface-raised p-5 shadow-[0_16px_42px_-32px_rgba(25,38,30,0.42)] sm:p-8">
         <Link
           className="text-sm font-semibold text-brand transition hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
           href={`/products?category=${encodeURIComponent(product.category)}`}
         >
           ← {product.category}
         </Link>
-        <h1 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
+        <h1 className="mt-5 font-editorial text-[clamp(2.4rem,4vw,3.5rem)] font-normal leading-[1.04] tracking-[-0.035em] text-foreground">
           {product.name}
         </h1>
-        <p className="mt-5 text-3xl font-semibold tracking-tight text-foreground">
+        <p className="mt-5 text-3xl font-bold tabular-nums tracking-tight text-foreground">
           {formatProductPrice(product.price)}
         </p>
         {preferencesError ? (
@@ -195,7 +195,9 @@ export function ProductDetails({
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p
             className={`text-sm font-medium ${
-              product.stock > 0 ? "text-brand" : "text-muted"
+              product.stock > 0
+                ? "rounded-full bg-success-soft px-3 py-1 text-emerald-800"
+                : "rounded-full bg-soft px-3 py-1 text-muted"
             }`}
           >
             {product.stock > 0
@@ -261,13 +263,12 @@ export function ProductDetails({
         ) : null}
         <div
           aria-label="Purchase options"
-          className="mt-8 grid w-full max-w-xl gap-3 sm:grid-cols-2"
+          className="mt-8 hidden w-full max-w-xl gap-3 sm:grid sm:grid-cols-2"
           role="group"
         >
           <AddToCartButton
             className="w-full"
             productId={product.id}
-            productName={product.name}
             quantity={selectedQuantity}
             stock={product.stock}
           />
@@ -276,7 +277,6 @@ export function ProductDetails({
             label="Buy now"
             onAdded={() => router.push("/checkout")}
             productId={product.id}
-            productName={product.name}
             quantity={selectedQuantity}
             stock={product.stock}
             variant="outline"
@@ -284,6 +284,35 @@ export function ProductDetails({
         </div>
       </div>
     </article>
+    <div
+      aria-label="Mobile purchase options"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border bg-white/95 p-3 shadow-[0_-8px_24px_-20px_rgba(17,24,39,0.5)] backdrop-blur-xl sm:hidden"
+      role="group"
+    >
+      <div className="min-w-0">
+        <p className="truncate text-xs text-muted">{product.name}</p>
+        <p className="text-base font-bold tabular-nums text-foreground">
+          {formatProductPrice(product.price)}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <AddToCartButton
+          className="w-[7.5rem]"
+          productId={product.id}
+          quantity={selectedQuantity}
+          stock={product.stock}
+        />
+        <AddToCartButton
+          className="w-[5.5rem]"
+          label="Buy now"
+          onAdded={() => router.push("/checkout")}
+          productId={product.id}
+          quantity={selectedQuantity}
+          stock={product.stock}
+          variant="outline"
+        />
+      </div>
+    </div>
     <ProductReviews productId={product.id} />
     </div>
   );

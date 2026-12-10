@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { DM_Serif_Display, Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { CartProvider } from "@/components/cart/cart-provider";
+import { CartDrawer } from "@/components/cart/cart-drawer";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { OrderSessionProvider } from "@/components/orders/order-session-provider";
 import { ProductPreferencesProvider } from "@/components/products/product-preferences-provider";
 import { WishlistProvider } from "@/components/products/wishlist-provider";
 import { NotificationProvider } from "@/components/notifications/notification-provider";
+import { ChatWidget } from "@/components/chat/ChatWidget";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,6 +24,14 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
+const dmSerifDisplay = DM_Serif_Display({
+  variable: "--font-dm-serif-display",
+  weight: "400",
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "NexCart | Discover your next favourite",
   description:
@@ -32,7 +42,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${geistSans.variable} ${geistMono.variable} ${dmSerifDisplay.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <AuthProvider>
@@ -48,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       Skip to content
                     </a>
                     <SiteHeader />
+                    <CartDrawer />
                     <div
                       id="main-content"
                       className="flex flex-1 flex-col"
@@ -56,6 +68,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       {children}
                     </div>
                     <SiteFooter />
+                    <ChatWidget />
                   </NotificationProvider>
                 </WishlistProvider>
               </ProductPreferencesProvider>

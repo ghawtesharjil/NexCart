@@ -1403,17 +1403,15 @@ function CleanupSection({
           <h2 className="text-xl font-semibold text-foreground">
             Product image cleanup
           </h2>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
-            Jobs are created when product images are removed or replaced.
-            Processing retries due jobs and checks that products no longer
-            reference each image before deletion. Exhausted failures can be
-            requeued with an audit record.
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
+            Review image deletion jobs and retry exhausted failures. Images
+            still in use are left untouched.
           </p>
         </div>
         <Button
+          className="shrink-0"
           disabled={processingBatch || action !== null}
           onClick={onProcessDueJobs}
-          variant="outline"
         >
           {processingBatch ? "Processing due jobs..." : "Process due jobs"}
         </Button>
@@ -1429,7 +1427,7 @@ function CleanupSection({
           className="mb-2 block text-sm font-medium text-foreground"
           htmlFor="cleanup-status-filter"
         >
-          Filter jobs
+          Status
         </label>
         <select
           id="cleanup-status-filter"
@@ -1455,36 +1453,37 @@ function CleanupSection({
       {jobs.status === "ready" && jobs.data.length === 0 && (
         <EmptyState
           title="No cleanup jobs found"
-          description="No jobs match the selected status filter."
+          description={
+            filter
+              ? "No jobs match this status."
+              : "There are no image cleanup jobs to display."
+          }
         />
       )}
       {jobs.status === "ready" && jobs.data.length > 0 && (
         <div className="space-y-3">
           {jobs.data.map((job) => (
             <div key={job.id} className="space-y-3">
-              <Card className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+              <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold text-foreground">
-                      Cleanup job #{job.id}
+                      Job #{job.id}
                     </h3>
                     <StatusBadge status={job.status} />
                   </div>
-                  <p className="break-all font-mono text-xs text-muted">
-                    {job.public_id}
-                  </p>
-                  <p className="text-sm text-muted">
-                    Attempts: {job.attempt_count} | Manual requeues:{" "}
-                    {job.manual_requeue_count} | Created{" "}
-                    {formatDate(job.created_at)}
-                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                    <span>Attempts: {job.attempt_count}</span>
+                    <span>Manual requeues: {job.manual_requeue_count}</span>
+                    <span>Created: {formatDate(job.created_at)}</span>
+                  </div>
                   {job.last_error_code && (
                     <p className="text-xs text-muted">
                       Last safe error code: {job.last_error_code}
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   <Button
                     disabled={loadingDetailId !== null}
                     onClick={() => onSelectJob(job.id)}
@@ -1502,6 +1501,7 @@ function CleanupSection({
                       <Button
                         disabled={action !== null || processingBatch}
                         onClick={() => onRequeue(job)}
+                        variant="outline"
                       >
                         {action === job.id ? "Requeueing..." : "Requeue job"}
                       </Button>
@@ -1512,11 +1512,7 @@ function CleanupSection({
                 <LoadingIndicator label={`Loading details for cleanup job ${job.id}...`} />
               )}
               {selectedJob?.id === job.id && (
-                <CleanupJobDetails
-                  job={selectedJob}
-                  onRequeue={() => onRequeue(selectedJob)}
-                  action={action}
-                />
+                <CleanupJobDetails job={selectedJob} />
               )}
             </div>
           ))}
@@ -1540,43 +1536,12 @@ function CleanupSection({
   );
 }
 
-function CleanupJobDetails({
-  job,
-  onRequeue,
-  action,
-}: {
-  job: CleanupJobResponse;
-  onRequeue: () => void;
-  action: number | null;
-}) {
-  const canRequeue =
-    job.status === "failed" &&
-    job.attempt_count >= 8 &&
-    job.manual_requeue_count < 3;
-
+function CleanupJobDetails({ job }: { job: CleanupJobResponse }) {
   return (
-    <Card className="space-y-5 border-brand/20 p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">
-            Cleanup job #{job.id} details
-          </h3>
-          <p className="mt-1 break-all font-mono text-xs text-muted">
-            {job.public_id}
-          </p>
-        </div>
-        <StatusBadge status={job.status} />
-      </div>
+    <Card className="space-y-5 border-brand/20 bg-soft/30 p-4 sm:p-5">
+      <h3 className="font-semibold text-foreground">Job details</h3>
       <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        <DetailField label="Attempts" value={String(job.attempt_count)} />
-        <DetailField
-          label="Manual requeues"
-          value={String(job.manual_requeue_count)}
-        />
-        <DetailField
-          label="Last safe error code"
-          value={job.last_error_code ?? "None"}
-        />
+        <DetailField label="Public image ID" value={job.public_id} />
         <DetailField
           label="Next attempt"
           value={formatDate(job.next_attempt_at)}
@@ -1619,11 +1584,6 @@ function CleanupJobDetails({
           </ul>
         )}
       </div>
-      {canRequeue && (
-        <Button disabled={action !== null} onClick={onRequeue}>
-          {action === job.id ? "Requeueing..." : "Requeue exhausted job"}
-        </Button>
-      )}
     </Card>
   );
 }

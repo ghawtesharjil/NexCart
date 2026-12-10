@@ -30,12 +30,12 @@ const values = [
 export default function AboutPage() {
   return (
       <main className="flex-1">
-        <section className="bg-soft py-16 sm:py-24">
+        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#eef2e6] via-[#f8f7f2] to-[#f6e8dd] py-16 sm:py-24">
           <Container className="max-w-5xl">
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
               About NexCart
             </p>
-            <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-6xl">
+            <h1 className="mt-4 max-w-3xl font-editorial text-5xl font-normal tracking-tight text-foreground sm:text-7xl">
               A more thoughtful way to bring people and products together.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-muted">
@@ -52,7 +52,7 @@ export default function AboutPage() {
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
                 Our story
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+              <h2 className="mt-3 font-editorial text-4xl font-normal tracking-tight text-foreground">
                 Built around a simple idea.
               </h2>
             </div>
@@ -78,7 +78,7 @@ export default function AboutPage() {
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
                 Our mission
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+              <h2 className="mt-3 font-editorial text-4xl font-normal tracking-tight text-foreground">
                 Make discovery feel human.
               </h2>
             </div>
@@ -97,7 +97,7 @@ export default function AboutPage() {
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
                 What guides us
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+              <h2 className="mt-3 font-editorial text-4xl font-normal tracking-tight text-foreground sm:text-5xl">
                 The values behind the marketplace.
               </h2>
             </div>
@@ -116,13 +116,13 @@ export default function AboutPage() {
           </Container>
         </section>
 
-        <section className="bg-[#14251e] py-14 text-white sm:py-16">
+        <section className="bg-gradient-to-br from-[#1c4937] to-[#10281f] py-14 text-white sm:py-16">
           <Container className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl">
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#8bd2a7]">
                 The NexCart marketplace
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              <h2 className="mt-3 font-editorial text-4xl font-normal tracking-tight sm:text-5xl">
                 A place for good finds and the people behind them.
               </h2>
               <p className="mt-4 leading-7 text-white/70">

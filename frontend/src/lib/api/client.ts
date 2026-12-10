@@ -31,11 +31,13 @@ export class ApiError extends Error {
 }
 
 function getApiBaseUrl(): string {
-  const configuredUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const configuredUrl =
+    process.env.NEXT_PUBLIC_API_URL?.trim() ||
+    process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
 
   if (!configuredUrl) {
     throw new Error(
-      "NEXT_PUBLIC_API_BASE_URL is not set. Copy .env.example to .env.local and configure the backend URL before making API requests.",
+      "NEXT_PUBLIC_API_URL is not set. Copy .env.example to .env.local and configure the backend URL before making API requests.",
     );
   }
 
@@ -44,12 +46,12 @@ function getApiBaseUrl(): string {
     parsedUrl = new URL(configuredUrl);
   } catch {
     throw new Error(
-      "NEXT_PUBLIC_API_BASE_URL must be an absolute URL, such as http://127.0.0.1:8000.",
+      "NEXT_PUBLIC_API_URL must be an absolute URL, such as http://127.0.0.1:8000.",
     );
   }
 
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL must use HTTP or HTTPS.");
+    throw new Error("NEXT_PUBLIC_API_URL must use HTTP or HTTPS.");
   }
 
   return configuredUrl.replace(/\/+$/, "");

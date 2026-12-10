@@ -1,6 +1,5 @@
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes import products
 from app.routes import auth
@@ -15,10 +14,12 @@ from app.routes import reviews
 from app.routes import coupons
 from app.routes import returns
 from app.routes import notifications
+from app.routes import chat
 
 
 from app.database import Base, engine
 from app import models
+from app.core.cors import configure_cors
 
 
 Base.metadata.create_all(
@@ -38,6 +39,9 @@ Base.metadata.create_all(
             models.OrderStatusEvent.__tablename__,
             models.ReturnRequest.__tablename__,
             models.Notification.__tablename__,
+            models.ChatSession.__tablename__,
+            models.ChatMessage.__tablename__,
+            models.ChatRateLimit.__tablename__,
         }
     ],
 )
@@ -47,19 +51,6 @@ app = FastAPI(
     title="NexCart API",
     description="Backend API for the E-Commerce Website",
     version="1.0.0"
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-    ],
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 #Register product routes
@@ -77,6 +68,7 @@ app.include_router(reviews.router)
 app.include_router(coupons.router)
 app.include_router(returns.router)
 app.include_router(notifications.router)
+app.include_router(chat.router)
 
 # Root endpoint
 @app.get("/")
@@ -92,3 +84,6 @@ def health_check():
     return {
         "status": "Healthy"
     }
+
+# Wrap the complete application so CORS headers are also present on unhandled errors.
+app = configure_cors(app)

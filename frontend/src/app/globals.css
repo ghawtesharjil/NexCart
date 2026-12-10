@@ -1,17 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f8f5;
-  --foreground: #17241f;
-  --muted: #64736c;
-  --brand: #167052;
-  --brand-dark: #105941;
+  --background: #f8f7f2;
+  --foreground: #19261e;
+  --muted: #66736a;
+  --brand: #17624b;
+  --brand-dark: #104a38;
   --brand-contrast: #ffffff;
-  --surface: #ffffff;
-  --border: #e2e8e3;
-  --soft: #edf4ef;
-  --surface-raised: #ffffff;
-  --focus-ring: #167052;
+  --conversion: #c75d43;
+  --conversion-dark: #a8442e;
+  --surface: #fffefa;
+  --border: #e4e6dc;
+  --soft: #eef1e8;
+  --surface-raised: #fffefb;
+  --focus-ring: #17624b;
+  --success: #13875f;
+  --success-soft: #e6f4eb;
+  --warning: #d28a3a;
+  --danger: #bf3e34;
+  --danger-soft: #fff1ec;
 }
 
 @theme inline {
@@ -21,12 +28,20 @@
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-brand-contrast: var(--brand-contrast);
+  --color-conversion: var(--conversion);
+  --color-conversion-dark: var(--conversion-dark);
   --color-surface: var(--surface);
   --color-border: var(--border);
   --color-soft: var(--soft);
   --color-surface-raised: var(--surface-raised);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-editorial: var(--font-dm-serif-display);
 }
 
 html {
@@ -35,7 +50,18 @@ html {
 
 body {
   min-height: 100%;
-  background: var(--background);
+  background:
+    radial-gradient(
+      ellipse at 5% 0%,
+      rgb(213 229 211 / 48%),
+      transparent 42rem
+    ),
+    radial-gradient(
+      ellipse at 96% 14%,
+      rgb(246 224 205 / 32%),
+      transparent 38rem
+    ),
+    var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
@@ -46,6 +72,26 @@ body {
 }
 
 ::selection {
-  background: #cce8d8;
-  color: #123d2e;
+  background: rgb(199 93 67 / 24%);
+  color: var(--foreground);
+}
+
+@keyframes cart-drawer-enter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

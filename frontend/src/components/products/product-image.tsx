@@ -9,6 +9,7 @@ interface ProductImageProps {
   className?: string;
   fit?: "cover" | "contain";
   sizes?: string;
+  loading?: "eager" | "lazy";
   unoptimized?: boolean;
 }
 
@@ -18,6 +19,7 @@ export function ProductImage({
   className = "",
   fit = "cover",
   sizes = "100vw",
+  loading,
   unoptimized = false,
 }: ProductImageProps) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function ProductImage({
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-soft via-white to-[#e0eee4] ${className}`}
+      className={`relative flex items-center justify-center overflow-hidden bg-soft ${className}`}
     >
       {visibleImageUrl ? (
         <>
@@ -47,6 +49,7 @@ export function ProductImage({
             fill
             onError={() => setFailedImageUrl(visibleImageUrl)}
             onLoad={() => setLoadedImageUrl(visibleImageUrl)}
+            loading={loading}
             sizes={sizes}
             src={visibleImageUrl}
             unoptimized={unoptimized}
@@ -59,7 +62,7 @@ export function ProductImage({
           role="img"
         >
           <span className="absolute -left-8 -top-8 h-32 w-32 rounded-full border-[18px] border-white/60" />
-          <span className="absolute -bottom-12 -right-8 h-40 w-40 rounded-full bg-[#d6eadc]/70" />
+          <span className="absolute -bottom-12 -right-8 h-40 w-40 rounded-full bg-brand/10" />
           <svg
             aria-hidden="true"
             viewBox="0 0 64 64"

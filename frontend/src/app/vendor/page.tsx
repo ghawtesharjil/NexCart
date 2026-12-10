@@ -2,12 +2,13 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { RoleGuard } from "@/components/auth/role-guard";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Container } from "@/components/ui/container";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 
-export default function VendorEntryPage() {
+function VendorEntryContent() {
   const { status, user } = useAuth();
   const router = useRouter();
 
@@ -42,5 +43,13 @@ export default function VendorEntryPage() {
         <LoadingIndicator label="Opening your vendor account…" />
       </div>
     </Container>
+  );
+}
+
+export default function VendorEntryPage() {
+  return (
+    <RoleGuard role="vendor">
+      <VendorEntryContent />
+    </RoleGuard>
   );
 }

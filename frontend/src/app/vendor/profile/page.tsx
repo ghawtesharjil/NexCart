@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api/client";
+import { RoleGuard } from "@/components/auth/role-guard";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,7 +32,7 @@ type ProfileLoadState = {
 type ProfileField = "business_name" | "contact_phone" | "business_address";
 type ProfileErrors = Partial<Record<ProfileField, string>>;
 
-export default function VendorProfilePage() {
+function VendorProfileContent() {
   const auth = useAuth();
   const [loadState, setLoadState] = useState<ProfileLoadState>({
     requestKey: "",
@@ -276,5 +277,13 @@ export default function VendorProfilePage() {
       </div>
       {formContent}
     </Container>
+  );
+}
+
+export default function VendorProfilePage() {
+  return (
+    <RoleGuard role="vendor">
+      <VendorProfileContent />
+    </RoleGuard>
   );
 }

@@ -165,7 +165,13 @@ export function ProductSearchBox({
       <label className="sr-only" htmlFor={inputId}>
         Search products by name, category, or description
       </label>
-      <div className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-white p-1.5 shadow-sm transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+      <div
+        className={`flex min-w-0 items-center gap-2 p-1.5 transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10 ${
+          variant === "header"
+            ? "rounded-full border border-border/75 bg-surface-raised shadow-[0_6px_20px_-16px_rgba(25,38,30,0.45)]"
+            : "rounded-2xl border border-border bg-surface-raised shadow-[0_10px_30px_-20px_rgba(25,38,30,0.3)]"
+        }`}
+      >
         <input
           aria-activedescendant={
             isOpen && activeIndex >= 0
@@ -209,8 +215,9 @@ export function ProductSearchBox({
           className={
             variant === "home"
               ? "min-h-11 shrink-0 px-5"
-              : "min-h-10 shrink-0 px-3"
+              : "min-h-10 shrink-0 rounded-full px-3"
           }
+          variant={variant === "home" ? "primary" : "ghost"}
           type="submit"
         >
           <svg
@@ -232,7 +239,7 @@ export function ProductSearchBox({
       </div>
 
       {isOpen && normalizedQuery.length >= 2 ? (
-        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-white shadow-xl">
+        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-xl">
           <div
             aria-label="Product suggestions"
             className="divide-y divide-border"
@@ -243,7 +250,7 @@ export function ProductSearchBox({
               <button
                 aria-selected={activeIndex === index}
                 className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-soft focus-visible:bg-soft ${
-                  activeIndex === index ? "bg-soft" : "bg-white"
+                  activeIndex === index ? "bg-soft" : "bg-surface-raised"
                 }`}
                 id={`${listId}-option-${index}`}
                 key={product.id}

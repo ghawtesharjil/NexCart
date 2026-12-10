@@ -1,3 +1,5 @@
+import asyncio
+import json
 import unittest
 from decimal import Decimal
 from uuid import uuid4
@@ -9,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.dependencies import get_current_customer, require_roles
-from app.database import Base
+from app.database import Base, get_db
 from app.models import Product, User
 from app.routes import cart as cart_routes
 from app.routes import wishlists as wishlist_routes
@@ -130,6 +132,74 @@ class WishlistRouteIntegrationTests(unittest.TestCase):
         self.assertEqual(len(lists), 1)
         self.assertTrue(lists[0]["is_default"])
         return lists[0]["id"]
+
+    def test_authenticated_get_endpoint_returns_customer_scoped_defaults(self):
+        active_customer = self.customer
+
+        def customer_override():
+            return active_customer
+
+        def database_override():
+            with self.session_factory() as session:
+                yield session
+
+        app.dependency_overrides[get_current_customer] = customer_override
+        app.dependency_overrides[get_db] = database_override
+
+        async def request_wishlists():
+            messages = []
+
+            async def receive():
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            async def send(message):
+                messages.append(message)
+
+            await app(
+                {
+                    "type": "http",
+                    "asgi": {"version": "3.0"},
+                    "http_version": "1.1",
+                    "method": "GET",
+                    "scheme": "http",
+                    "path": "/wishlists/",
+                    "raw_path": b"/wishlists/",
+                    "query_string": b"",
+                    "headers": [],
+                    "client": ("127.0.0.1", 1),
+                    "server": ("testserver", 80),
+                },
+                receive,
+                send,
+            )
+            response_start = next(
+                message
+                for message in messages
+                if message["type"] == "http.response.start"
+            )
+            response_body = b"".join(
+                message.get("body", b"")
+                for message in messages
+                if message["type"] == "http.response.body"
+            )
+            return response_start["status"], json.loads(response_body)
+
+        try:
+            customer_status, customer_lists = asyncio.run(request_wishlists())
+            active_customer = self.other_customer
+            other_status, other_lists = asyncio.run(request_wishlists())
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(customer_status, 200)
+        self.assertEqual(other_status, 200)
+        self.assertEqual(len(customer_lists), 1)
+        self.assertEqual(len(other_lists), 1)
+        self.assertTrue(customer_lists[0]["is_default"])
+        self.assertTrue(other_lists[0]["is_default"])
+        self.assertEqual(customer_lists[0]["product_ids"], [])
+        self.assertEqual(other_lists[0]["product_ids"], [])
+        self.assertNotEqual(customer_lists[0]["id"], other_lists[0]["id"])
 
     def test_add_read_remove_duplicate_and_add_wishlist_product_to_cart(self):
         wishlist_id = self.default_wishlist_id()

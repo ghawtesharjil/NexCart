@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 from pydantic import EmailStr
 from typing import Literal
 from datetime import datetime
@@ -7,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictInt,
+    StrictStr,
     field_validator,
     model_validator,
 )
@@ -654,3 +656,32 @@ class PaymentStatusResponse(BaseModel):
         "unknown",
     ]
     payment_status: str
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    message: StrictStr = Field(min_length=1, max_length=4000)
+    session_id: UUID | None = None
+
+
+class ChatResponse(BaseModel):
+    reply: str = Field(min_length=1, max_length=12000)
+    session_id: UUID
+
+
+class ChatMessageResponse(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatHistoryResponse(BaseModel):
+    session_id: UUID
+    messages: list[ChatMessageResponse] = Field(max_length=100)

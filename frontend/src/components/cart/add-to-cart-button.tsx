@@ -10,33 +10,28 @@ import { getCartApiErrorMessage } from "@/lib/api/cart";
 
 interface AddToCartButtonProps {
   productId: number;
-  productName: string;
   quantity: number;
   stock: number;
   className?: string;
   label?: string;
-  variant?: "primary" | "secondary" | "outline" | "ghost";
+  variant?: "primary" | "conversion" | "secondary" | "outline" | "ghost";
   onAdded?: () => void;
 }
 
 export function AddToCartButton({
   className,
   productId,
-  productName,
   quantity,
   stock,
   label = "Add to cart",
-  variant = "primary",
+  variant = "conversion",
   onAdded,
 }: AddToCartButtonProps) {
   const router = useRouter();
   const auth = useAuth();
-  const { addItem, isMutating } = useCart();
+  const { addItem, isMutating, openCartDrawer } = useCart();
   const [isAdding, setIsAdding] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    kind: "success" | "error";
-    message: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   async function handleAdd() {
     setFeedback(null);
@@ -48,12 +43,10 @@ export function AddToCartButton({
     }
 
     if (auth.status !== "authenticated" || auth.user?.role !== "customer") {
-      setFeedback({
-        kind: "error",
-        message:
-          auth.sessionMessage ??
+      setFeedback(
+        auth.sessionMessage ??
           "Sign in with an active customer account to add items to your cart.",
-      });
+      );
       return;
     }
 
@@ -63,21 +56,20 @@ export function AddToCartButton({
     }
 
     if (quantity < 1 || quantity > stock) {
-      setFeedback({
-        kind: "error",
-        message: `Choose a quantity between 1 and the ${stock} currently available.`,
-      });
+      setFeedback(
+        `Choose a quantity between 1 and the ${stock} currently available.`,
+      );
       return;
     }
 
     setIsAdding(true);
     try {
       await addItem(productId, quantity);
-      setFeedback({
-        kind: "success",
-        message: `${productName} added to your cart.`,
-      });
-      onAdded?.();
+      if (onAdded) {
+        onAdded();
+      } else {
+        openCartDrawer();
+      }
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {
         const returnTo = `/products/${productId}`;
@@ -85,10 +77,7 @@ export function AddToCartButton({
         return;
       }
 
-      setFeedback({
-        kind: "error",
-        message: getCartApiErrorMessage(error),
-      });
+      setFeedback(getCartApiErrorMessage(error));
     } finally {
       setIsAdding(false);
     }
@@ -111,13 +100,10 @@ export function AddToCartButton({
       </Button>
       {feedback ? (
         <p
-          aria-live={feedback.kind === "success" ? "polite" : undefined}
-          className={`mt-2 text-center text-xs ${
-            feedback.kind === "success" ? "text-brand" : "text-red-700"
-          }`}
-          role={feedback.kind === "error" ? "alert" : "status"}
+          className="mt-2 text-center text-xs text-red-700"
+          role="alert"
         >
-          {feedback.message}
+          {feedback}
         </p>
       ) : null}
     </div>

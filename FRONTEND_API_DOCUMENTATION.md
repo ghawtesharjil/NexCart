@@ -505,7 +505,7 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 ## Frontend integration and deployment notes
 
-- **CORS:** The backend allows these local frontend origins: `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:3001`, and `http://127.0.0.1:3001`. Configure the deployed frontend origin explicitly in `backend/app/main.py` for cross-origin browser requests from other origins. Credentials are not enabled for CORS.
+- **CORS:** The backend allows `http://localhost:3000` by default for local development. Set the backend `CORS_ALLOWED_ORIGINS` environment variable to a comma-separated list of exact frontend origins for production or other local origins; do not use wildcards or URL paths. The frontend sends Bearer JWTs in the `Authorization` header and does not use cross-origin cookies, so credentials are not enabled for CORS.
 - **Base URL:** The frontend reads `NEXT_PUBLIC_API_BASE_URL` from `frontend/.env.local` through the centralized API client in `frontend/src/lib/api/client.ts`. Local development currently uses `http://127.0.0.1:8000`; configure an environment-specific API URL for each deployment environment.
 - **Current frontend:** Customer authentication, catalog, cart, checkout, customer order history/details/cancellation, Razorpay Checkout, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route-complete matrix and feature-status document linked above.
 - **Token handling:** Send `Authorization: Bearer <access_token>` on protected calls. No refresh-token endpoint or logout/revocation endpoint is implemented. Handle `401` by clearing/renewing client state via sign-in; there is no refresh flow.

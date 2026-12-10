@@ -8,18 +8,18 @@ import type { ProductResponse } from "@/types/product";
 
 export function ProductCard({ product }: { product: ProductResponse }) {
   return (
-    <Card className="group/card flex h-full flex-col overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+    <Card className="group/card flex h-full flex-col overflow-hidden rounded-3xl transition-all duration-300 ease-out hover:-translate-y-1 hover:border-brand/25 hover:shadow-[0_22px_48px_-28px_rgba(25,38,30,0.42)]">
       <div className="relative">
         <Link
           href={`/products/${product.id}`}
           aria-label={`View ${product.name} details`}
-          className="block rounded-t-2xl focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand"
+          className="group/image block overflow-hidden rounded-t-3xl bg-soft focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand"
         >
           <ProductImage
             alt={product.name}
             imageUrl={product.image_url}
             sizes="(min-width: 1536px) 25vw, (min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
-            className="aspect-[4/3] w-full"
+            className="aspect-[4/5] w-full transition-transform duration-300 group-hover/card:scale-[1.04]"
           />
         </Link>
         <div className="absolute right-2 top-2 z-10 sm:right-3 sm:top-3">
@@ -38,7 +38,7 @@ export function ProductCard({ product }: { product: ProductResponse }) {
           href={`/products/${product.id}`}
           className="mt-1.5 rounded-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
-          <h3 className="line-clamp-2 text-sm font-semibold leading-5 transition-colors group-hover/card:text-brand sm:text-lg sm:leading-6">
+          <h3 className="line-clamp-2 text-base font-medium leading-6 tracking-[-0.01em] transition-colors group-hover/card:text-brand">
             {product.name}
           </h3>
         </Link>
@@ -48,12 +48,14 @@ export function ProductCard({ product }: { product: ProductResponse }) {
           </p>
         ) : null}
         <div className="mt-auto pt-4">
-          <p className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+          <p className="text-xl font-semibold tabular-nums tracking-tight text-foreground">
             {formatProductPrice(product.price)}
           </p>
           <p
-            className={`mt-1.5 text-xs font-medium sm:text-sm ${
-              product.stock > 0 ? "text-brand" : "text-muted"
+            className={`mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+              product.stock > 0
+                ? "bg-success-soft text-emerald-800"
+                : "bg-soft text-muted"
             }`}
           >
             {product.stock > 0
@@ -67,7 +69,6 @@ export function ProductCard({ product }: { product: ProductResponse }) {
         <AddToCartButton
           className="w-full px-3 text-sm"
           productId={product.id}
-          productName={product.name}
           quantity={1}
           stock={product.stock}
         />

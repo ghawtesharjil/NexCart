@@ -467,6 +467,7 @@ export function CheckoutForm() {
                 submissionState === "created"
               }
               type="submit"
+              variant="conversion"
             >
               {submissionState === "submitting"
                 ? "Placing order..."

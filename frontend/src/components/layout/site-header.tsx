@@ -178,7 +178,7 @@ export function SiteHeader() {
           onClick={() => setMenuOpen(false)}
           className={
             mobile
-              ? "mt-2 rounded-xl bg-brand px-4 py-3 text-center text-sm font-semibold text-white hover:bg-brand-dark"
+              ? "mt-2 rounded-xl bg-conversion px-4 py-3 text-center text-sm font-semibold text-white hover:bg-conversion-dark"
               : "rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
           }
         >
@@ -189,19 +189,13 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-surface/95 shadow-[0_8px_24px_-24px_rgba(23,36,31,0.5)] backdrop-blur-xl">
-      <div className="hidden border-b border-border/70 bg-soft/70 sm:block">
-        <Container className="flex min-h-9 items-center justify-between gap-4 text-xs font-medium text-muted">
-          <p>Explore products from independent sellers on NexCart.</p>
-          <Link
-            href="/about"
-            className="rounded-sm transition hover:text-brand"
-          >
-            The NexCart story
-          </Link>
+    <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/90 shadow-[0_12px_32px_-28px_rgba(25,38,30,0.55)] backdrop-blur-xl">
+      <div className="border-b border-white/10 bg-[#17362a] text-white">
+        <Container className="flex min-h-9 items-center justify-center text-center text-xs font-medium text-white/85">
+          <p>Discover independent sellers on NexCart.</p>
         </Container>
       </div>
-      <Container className="flex min-h-[72px] flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3 lg:flex-nowrap lg:py-0">
+      <Container className="flex min-h-[76px] flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3">
         <Link
           href="/#top"
           aria-label="NexCart home"
@@ -209,11 +203,11 @@ export function SiteHeader() {
         >
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand text-sm font-bold text-white shadow-sm shadow-brand/20"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-brand to-brand-dark text-sm font-bold text-white shadow-[0_6px_16px_-8px_rgba(23,98,75,0.7)]"
           >
             N
           </span>
-          <span className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          <span className="font-editorial text-xl tracking-[-0.02em] text-foreground sm:text-2xl">
             NexCart<span className="text-brand">.</span>
           </span>
         </Link>
@@ -222,7 +216,7 @@ export function SiteHeader() {
 
         <nav
           aria-label="Main navigation"
-          className="hidden items-center gap-6 lg:flex xl:gap-8"
+          className="hidden w-full flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-border/80 pt-3 lg:order-1 lg:flex xl:gap-x-3"
         >
           {navigation.map((item) => (
             <Link
@@ -233,7 +227,7 @@ export function SiteHeader() {
                   ? `Shopping cart, ${visibleCartCount} items`
                   : item.label
               }
-              className="rounded-sm text-sm font-medium text-muted transition hover:text-brand"
+              className="rounded-full px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-soft hover:text-brand"
             >
               {item.label}
               {item.href === "/cart" && visibleCartCount !== null ? (
@@ -246,7 +240,7 @@ export function SiteHeader() {
               ) : null}
             </Link>
           ))}
-          <div className="flex items-center gap-4 border-l border-border pl-5">
+          <div className="flex items-center gap-4 border-l border-border/80 pl-4">
             {renderAuthLinks()}
           </div>
         </nav>
@@ -260,7 +254,7 @@ export function SiteHeader() {
                   ? `Shopping cart, ${visibleCartCount} items`
                   : "Shopping cart"
               }
-              className="relative inline-flex h-10 items-center justify-center rounded-xl px-3 text-sm font-semibold text-foreground transition hover:bg-soft"
+              className="relative inline-flex h-10 items-center justify-center rounded-full px-4 text-sm font-semibold text-foreground transition hover:bg-soft"
             >
               Cart
               {visibleCartCount !== null ? (
@@ -306,7 +300,7 @@ export function SiteHeader() {
         <nav
           id="mobile-navigation"
           aria-label="Mobile navigation"
-          className="border-t border-border bg-surface px-5 py-3 shadow-lg lg:hidden"
+          className="border-t border-border/80 bg-surface/95 px-5 py-3 shadow-lg backdrop-blur-xl lg:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col">
             {mobileNavigation.map((item) => (
@@ -319,7 +313,7 @@ export function SiteHeader() {
                     ? `Shopping cart, ${visibleCartCount} items`
                     : item.label
                 }
-                className="rounded-lg px-3 py-3 text-sm font-medium text-foreground hover:bg-soft"
+                className="rounded-xl px-3 py-3 text-sm font-medium text-foreground transition-colors hover:bg-soft"
               >
                 {item.label}
                 {item.href === "/cart" && visibleCartCount !== null ? (

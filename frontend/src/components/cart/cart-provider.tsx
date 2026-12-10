@@ -45,6 +45,9 @@ interface CartContextValue {
   error: string | null;
   itemCount: number;
   isMutating: boolean;
+  isCartDrawerOpen: boolean;
+  openCartDrawer: () => void;
+  closeCartDrawer: () => void;
   cartNotice: CartNotice | null;
   setCartNotice: (notice: CartNotice | null) => void;
   refreshCart: () => Promise<CartResponse>;
@@ -78,6 +81,7 @@ function CartSession({
   });
   const [isMutating, setIsMutating] = useState(false);
   const [cartNotice, setCartNotice] = useState<CartNotice | null>(null);
+  const [isCartDrawerOpen, setCartDrawerOpen] = useState(false);
   const loadControllerRef = useRef<AbortController | null>(null);
   const mutationControllerRef = useRef<AbortController | null>(null);
   const loadSequenceRef = useRef(0);
@@ -160,6 +164,8 @@ function CartSession({
     () => loadCart(true),
     [loadCart],
   );
+  const openCartDrawer = useCallback(() => setCartDrawerOpen(true), []);
+  const closeCartDrawer = useCallback(() => setCartDrawerOpen(false), []);
 
   const runMutation = useCallback(
     async (
@@ -275,6 +281,9 @@ function CartSession({
       error,
       itemCount,
       isMutating,
+      isCartDrawerOpen,
+      openCartDrawer,
+      closeCartDrawer,
       cartNotice,
       setCartNotice,
       refreshCart,
@@ -289,6 +298,9 @@ function CartSession({
       clearItems,
       error,
       isMutating,
+      isCartDrawerOpen,
+      openCartDrawer,
+      closeCartDrawer,
       itemCount,
       cartNotice,
       setCartNotice,

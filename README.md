@@ -82,8 +82,10 @@ three per job. Exhausted jobs remain recorded for operator review.
 
 Phase 5 wishlists and Phase 6 customer commerce each have an explicit SQL
 migration; application startup does not create their tables. Phase 6 does not
-depend on the wishlist tables. Both migrations remain unapplied in the local
-database as of the Phase 6 implementation.
+depend on the wishlist tables. At Phase 6 implementation time, both migrations
+were unapplied. The wishlist migration was subsequently applied to
+`marketnest_db` during the wishlist API repair; the Phase 6 schema remains
+incomplete as described below.
 
 Before deploying either API, take and verify a database backup, inspect the
 target schema, and have an operator review the migration SQL. This repository
@@ -107,15 +109,21 @@ scripts remove the feature tables/data and are not routine recovery commands;
 use them only with explicit approval and a verified recovery plan.
 
 Phase 7 regression checks used isolated SQLite databases and did not apply
-either migration. A read-only inspection of the configured local PostgreSQL
-schema found the wishlist tables absent, while Phase 6 table names exist with
-an incomplete shape: the four Phase 6 columns on `orders` are missing,
-`coupon_redemptions.status` is missing, and the Phase 6 order check constraint
-is absent. Do not treat those table names as proof the migration completed or
-blindly rerun the SQL: `CREATE TABLE IF NOT EXISTS` does not repair columns on
-pre-existing tables. Have an operator compare the actual schema with the
-forward migration and approve a backed-up, additive repair before enabling
-Phase 5/6 workflows. No database or customer data was changed by these checks.
+either feature migration. A read-only inspection on 2026-12-08 found the
+wishlist tables absent and an incomplete Phase 6 schema. The focused
+`backend/migrations/2026_12_10_add_customer_history_columns.sql` migration was
+applied to `marketnest_db` on 2026-12-10 after approval. It added only the four
+nullable order history columns and nullable return rejection-reason column;
+no order or return rows were updated or deleted. The existing
+`backend/migrations/2026_12_08_add_customer_wishlists.sql` migration was later
+applied to `marketnest_db` after confirming both wishlist tables were absent
+and their referenced tables existed. It created only the wishlist schema; no
+existing wishlist data was present to modify. The Phase 6 `coupon_redemptions.status`
+column and `ck_orders_subtotal_discount_nonnegative` constraint remain absent.
+Do not infer the full Phase 6 migration is applied from table names or blindly
+rerun it: `CREATE TABLE IF NOT EXISTS` does not repair columns on pre-existing
+tables. For another environment, confirm its identity, take the
+operator-approved backup, and review the migration before applying it.
 
 Coupon limits reserve a quota slot when an order is created, mark it redeemed
 only after captured payment is verified, and release it when a pending order

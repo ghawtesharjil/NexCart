@@ -7,7 +7,7 @@ export function Card({
 }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-3xl border border-border bg-surface shadow-sm ${className}`}
+      className={`rounded-3xl border border-border/80 bg-surface-raised shadow-[0_8px_28px_-20px_rgba(25,38,30,0.32)] ${className}`}
       {...props}
     >
       {children}

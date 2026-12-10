@@ -78,7 +78,7 @@ export function ProductImageGallery({
 
   if (!selectedImage) {
     return (
-      <div className="overflow-hidden rounded-3xl border border-border bg-white p-3 sm:p-5">
+      <div className="overflow-hidden rounded-3xl border border-border/80 bg-gradient-to-br from-surface-raised to-soft p-3 shadow-[0_16px_42px_-32px_rgba(25,38,30,0.4)] sm:p-5">
         <ProductImage
           alt={productName}
           className="aspect-square w-full rounded-2xl"
@@ -91,18 +91,19 @@ export function ProductImageGallery({
 
   return (
     <div className="grid gap-4">
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-white p-3 sm:p-5">
+      <div className="relative overflow-hidden rounded-3xl border border-border/80 bg-gradient-to-br from-surface-raised to-soft p-3 shadow-[0_16px_42px_-32px_rgba(25,38,30,0.4)] sm:p-5">
         <ProductImage
           alt={selectedImage.alt}
           className="aspect-square w-full rounded-2xl sm:max-h-[38rem]"
           fit="contain"
           imageUrl={selectedImage.src}
+          loading="eager"
           sizes="(min-width: 1024px) 52vw, 100vw"
         />
         {selectedImage.src ? (
           <Button
             aria-label={`Enlarge image of ${productName}`}
-            className="absolute bottom-5 right-5 z-10 h-11 w-11 rounded-full border border-border bg-white p-0 shadow-sm hover:bg-soft"
+            className="absolute bottom-5 right-5 z-10 h-11 w-11 rounded-full border border-border bg-surface-raised p-0 shadow-sm hover:bg-soft"
             onClick={() => setIsZoomOpen(true)}
             variant="outline"
           >
@@ -202,13 +203,15 @@ export function ProductImageGallery({
             <span aria-hidden="true">×</span>
           </Button>
         </div>
-        <ProductImage
-          alt={selectedImage.alt}
-          className="aspect-square max-h-[78dvh] w-full rounded-2xl"
-          fit="contain"
-          imageUrl={selectedImage.src}
-          sizes="94vw"
-        />
+        {isZoomOpen ? (
+          <ProductImage
+            alt={selectedImage.alt}
+            className="aspect-square max-h-[78dvh] w-full rounded-2xl"
+            fit="contain"
+            imageUrl={selectedImage.src}
+            sizes="94vw"
+          />
+        ) : null}
       </dialog>
     </div>
   );

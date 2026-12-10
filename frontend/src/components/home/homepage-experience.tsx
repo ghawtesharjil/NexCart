@@ -43,16 +43,16 @@ function CategoryTile({
   index: number;
 }) {
   const tileTone = [
-    "bg-soft text-brand",
-    "bg-[#f1f2e8] text-[#53613d]",
-    "bg-[#eaf0f4] text-[#3d6170]",
-    "bg-[#f5eee7] text-[#805c3d]",
+    "bg-[#e4efe5] text-brand",
+    "bg-[#f5e9dd] text-conversion",
+    "bg-[#edf0e3] text-[#626c3f]",
+    "bg-[#e8eef0] text-[#446c72]",
   ][index % 4];
 
   return (
     <Link
       href={`/products?category=${encodeURIComponent(category.name)}`}
-      className="group flex min-h-36 flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md sm:min-h-40 sm:p-5"
+      className="group flex min-h-36 flex-col justify-between rounded-3xl border border-border/80 bg-surface-raised p-4 shadow-[0_10px_30px_-24px_rgba(25,38,30,0.38)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_18px_38px_-24px_rgba(25,38,30,0.4)] sm:min-h-40 sm:p-5"
     >
       <span
         aria-hidden="true"
@@ -107,13 +107,13 @@ function TrustHighlights() {
   ];
 
   return (
-    <section className="border-y border-border bg-white py-12 sm:py-16">
+    <section className="border-y border-border/80 bg-surface/75 py-12 sm:py-16">
       <Container>
         <div className="mb-8 max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-[0.15em] text-brand">
             A marketplace built with care
           </p>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          <h2 className="mt-3 font-editorial text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
             Clear details. Verified steps.
           </h2>
         </div>
@@ -121,7 +121,7 @@ function TrustHighlights() {
           {highlights.map((highlight) => (
             <li
               key={highlight.title}
-              className="rounded-2xl border border-border bg-background p-5 sm:p-6"
+              className="rounded-3xl border border-border/80 bg-surface-raised p-5 shadow-[0_10px_30px_-24px_rgba(25,38,30,0.28)] sm:p-6"
             >
               <span
                 aria-hidden="true"
@@ -147,12 +147,12 @@ function MarketplaceBanners() {
   return (
     <section aria-label="Explore NexCart" className="py-12 sm:py-16">
       <Container className="grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-soft p-6 sm:p-8">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-[2rem] border border-border/80 bg-gradient-to-br from-surface-raised to-[#f0f3e8] p-6 shadow-[0_18px_42px_-30px_rgba(25,38,30,0.4)] sm:p-8">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand">
               For curious shoppers
             </p>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
+            <h2 className="mt-3 font-editorial text-3xl font-normal tracking-tight text-foreground">
               Find a new everyday favourite.
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-muted">
@@ -161,7 +161,7 @@ function MarketplaceBanners() {
           </div>
           <Link
             href="/products"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+            className="inline-flex min-h-11 items-center rounded-xl bg-conversion px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-conversion/20 transition-all duration-200 ease-out hover:bg-conversion-dark"
           >
             Browse products
             <span aria-hidden="true" className="ml-2">
@@ -169,21 +169,21 @@ function MarketplaceBanners() {
             </span>
           </Link>
         </div>
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-[#14251e] p-6 text-white sm:p-8">
+        <div className="relative isolate flex flex-col items-start justify-between gap-6 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1c4937] to-[#10281f] p-6 text-white shadow-[0_18px_42px_-30px_rgba(25,38,30,0.55)] sm:p-8">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#9bd4ad]">
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-emerald-300">
               For independent sellers
             </p>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight">
+            <h2 className="mt-3 font-editorial text-3xl font-normal tracking-tight">
               Bring your products to NexCart.
             </h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-white/70">
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
               Create a vendor account and submit your profile for review.
             </p>
           </div>
           <Link
             href="/register"
-            className="inline-flex min-h-11 items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#14251e] transition hover:bg-[#e8f3ec]"
+            className="inline-flex min-h-11 items-center rounded-xl bg-surface-raised px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md"
           >
             Get started
             <span aria-hidden="true" className="ml-2">
@@ -379,7 +379,7 @@ export function HomepageExperience() {
               Start with a category
             </p>
             <h2
-              className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+              className="mt-2 font-editorial text-3xl font-normal tracking-tight text-foreground sm:text-4xl"
               id="category-heading"
             >
               Shop by category
@@ -420,7 +420,7 @@ export function HomepageExperience() {
         </Container>
       </section>
 
-      <div className="border-y border-border bg-[#fbfcfa]">
+      <div className="border-y border-border bg-background">
         <Container>
           {catalog.status === "loading" ? (
             <div className="grid gap-6">

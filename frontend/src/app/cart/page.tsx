@@ -377,7 +377,7 @@ export default function CartPage() {
           {hasCartItems && !isMutating ? (
             <Link
               href="/checkout"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-conversion px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-conversion/20 transition-all duration-200 ease-out hover:bg-conversion-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Checkout
             </Link>
@@ -400,7 +400,7 @@ export default function CartPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
               Your selections
             </p>
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+            <h1 className="mt-3 font-editorial text-5xl font-normal tracking-tight text-foreground sm:text-6xl">
               Shopping cart
             </h1>
             <p className="mt-4 leading-7 text-muted">
