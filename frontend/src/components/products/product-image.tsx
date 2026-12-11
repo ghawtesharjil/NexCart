@@ -1,7 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import {
+  cacheFailedImageUrl,
+  isCloudinaryImageUrl,
+  isImageUrlFailed,
+  subscribeToFailedImages,
+} from "../../lib/product-image-cache.mjs";
 
 interface ProductImageProps {
   imageUrl: string | null | undefined;
@@ -22,10 +28,14 @@ export function ProductImage({
   loading,
   unoptimized = false,
 }: ProductImageProps) {
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
-  const visibleImageUrl =
-    imageUrl && imageUrl !== failedImageUrl ? imageUrl : null;
+  const candidateImageUrl = isCloudinaryImageUrl(imageUrl) ? imageUrl : null;
+  const imageFailed = useSyncExternalStore(
+    subscribeToFailedImages,
+    () => isImageUrlFailed(candidateImageUrl),
+    () => false,
+  );
+  const visibleImageUrl = imageFailed ? null : candidateImageUrl;
 
   return (
     <div
@@ -47,7 +57,11 @@ export function ProductImage({
               loadedImageUrl === visibleImageUrl ? "opacity-100" : "opacity-0"
             }`}
             fill
-            onError={() => setFailedImageUrl(visibleImageUrl)}
+            onError={() => {
+              if (visibleImageUrl) {
+                cacheFailedImageUrl(visibleImageUrl);
+              }
+            }}
             onLoad={() => setLoadedImageUrl(visibleImageUrl)}
             loading={loading}
             sizes={sizes}

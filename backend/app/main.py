@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -20,6 +22,14 @@ from app.routes import chat
 from app.database import Base, engine
 from app import models
 from app.core.cors import configure_cors
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        engine.dispose()
 
 
 Base.metadata.create_all(
@@ -50,7 +60,8 @@ Base.metadata.create_all(
 app = FastAPI(
     title="NexCart API",
     description="Backend API for the E-Commerce Website",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 #Register product routes
