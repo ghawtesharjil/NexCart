@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import logging
 from math import ceil
 from uuid import UUID, uuid4
 
@@ -8,13 +9,21 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
+from app.core.chat_agent import (
+    generate_assistant_reply,
+    retrieve_chat_context,
+)
 from app.core.chat_service import (
     ChatServiceError,
     contains_sensitive_credentials,
-    generate_reply,
 )
 from app.core.dependencies import get_current_user
+from app.core.product_embeddings import (
+    ProductEmbeddingConfigurationError,
+)
+from app.core.semantic_product_search import SemanticProductSearchError
 from app.database import get_db
 from app.models import ChatMessage, ChatRateLimit, ChatSession, User
 from app.schemas import (
@@ -26,6 +35,7 @@ from app.schemas import (
 
 
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
+logger = logging.getLogger(__name__)
 RATE_LIMIT_REQUESTS = 10
 RATE_LIMIT_WINDOW = timedelta(minutes=1)
 HISTORY_CONTEXT_MESSAGES = 20
@@ -83,7 +93,7 @@ def _consume_rate_limit(db: Session, user_id: int) -> None:
 
 
 @router.post("", response_model=ChatResponse)
-def send_chat_message(
+async def send_chat_message(
     payload: ChatRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -137,15 +147,53 @@ def send_chat_message(
             for message in recent_messages
         ]
 
-    db.rollback()
     history.append({"role": "user", "content": payload.message})
 
     try:
-        reply = generate_reply(history)
+        agent_context = await run_in_threadpool(
+            retrieve_chat_context,
+            db,
+            current_user,
+            payload.message,
+            history[:-1],
+        )
+    except (
+        ProductEmbeddingConfigurationError,
+        SemanticProductSearchError,
+    ) as error:
+        db.rollback()
+        logger.warning(
+            "Semantic product retrieval failed error_type=%s",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Product search is temporarily unavailable.",
+        ) from None
+    except SQLAlchemyError as error:
+        db.rollback()
+        logger.warning(
+            "Chat context retrieval failed error_type=%s",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Customer context is temporarily unavailable.",
+        ) from None
+
+    db.rollback()
+    try:
+        reply = await generate_assistant_reply(
+            history,
+            product_context=agent_context.product_context,
+            business_context=agent_context.business_context,
+            customer_context=agent_context.customer_context,
+        )
     except ChatServiceError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
+            headers=error.headers or None,
         ) from None
 
     now = datetime.now(timezone.utc)
@@ -192,7 +240,11 @@ def send_chat_message(
             detail="The chat response could not be saved.",
         ) from None
 
-    return ChatResponse(reply=reply, session_id=UUID(session_id))
+    return ChatResponse(
+        reply=reply,
+        session_id=UUID(session_id),
+        products=agent_context.products,
+    )
 
 
 @router.get(

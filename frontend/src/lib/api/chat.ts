@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/api/client";
 import { CHAT_ENDPOINTS } from "@/lib/api/endpoints";
+import type { ProductResponse } from "@/types/product";
 
 export type ChatRole = "user" | "assistant";
 
@@ -18,6 +19,7 @@ export interface ChatRequest {
 export interface ChatResponse {
   reply: string;
   session_id: string;
+  products?: ProductResponse[];
 }
 
 export interface ChatHistoryResponse {
@@ -34,8 +36,14 @@ export async function sendChatMessage(
     request,
     { accessToken },
   );
-  if (!response) {
-    throw new Error("The chat service returned an empty response.");
+  if (
+    !response ||
+    typeof response.reply !== "string" ||
+    !response.reply.trim() ||
+    typeof response.session_id !== "string" ||
+    (response.products !== undefined && !Array.isArray(response.products))
+  ) {
+    throw new Error("The chat service returned an invalid response.");
   }
   return response;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -197,19 +198,16 @@ export function SiteHeader() {
       </div>
       <Container className="flex min-h-[76px] flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3">
         <Link
-          href="/#top"
-          aria-label="NexCart home"
-          className="inline-flex shrink-0 items-center gap-2.5 rounded-lg"
+          href="/"
+          className="inline-flex shrink-0 items-center rounded-lg"
         >
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-brand to-brand-dark text-sm font-bold text-white shadow-[0_6px_16px_-8px_rgba(23,98,75,0.7)]"
-          >
-            N
-          </span>
-          <span className="font-editorial text-xl tracking-[-0.02em] text-foreground sm:text-2xl">
-            NexCart<span className="text-brand">.</span>
-          </span>
+          <Image
+            src="/nexcart-logo.jpg"
+            alt="Nextcart Logo"
+            width={875}
+            height={260}
+            className="h-8 w-auto object-contain sm:h-10"
+          />
         </Link>
 
         <ProductSearchBox className="order-3 w-full lg:order-0 lg:min-w-0 lg:max-w-md lg:flex-1" />

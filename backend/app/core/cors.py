@@ -10,6 +10,7 @@ _DEFAULT_ALLOWED_ORIGINS = (
 )
 _ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 _ALLOWED_HEADERS = ["Authorization", "Content-Type", "Accept"]
+_EXPOSED_HEADERS = ["Retry-After"]
 
 
 def get_allowed_origins() -> list[str]:
@@ -55,4 +56,5 @@ def configure_cors(app: FastAPI) -> CORSMiddleware:
         allow_credentials=False,
         allow_methods=_ALLOWED_METHODS,
         allow_headers=_ALLOWED_HEADERS,
+        expose_headers=_EXPOSED_HEADERS,
     )

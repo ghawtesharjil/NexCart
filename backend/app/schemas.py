@@ -15,6 +15,9 @@ from pydantic import (
 from typing import Optional
 from decimal import Decimal
 
+MAX_SEMANTIC_PRODUCT_PRICE = Decimal("99999999.99")
+
+
 class ProductCreate(BaseModel):
     name: str
     description: Optional[str] = None
@@ -49,6 +52,58 @@ class ProductCatalogResponse(BaseModel):
 class ProductCategoryResponse(BaseModel):
     name: str
     count: int = Field(ge=0)
+
+
+class SemanticProductSearchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    query: StrictStr = Field(min_length=1, max_length=4000)
+    category: Optional[str] = Field(default=None, max_length=100)
+    min_price: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        le=MAX_SEMANTIC_PRODUCT_PRICE,
+    )
+    max_price: Optional[Decimal] = Field(
+        default=None,
+        ge=0,
+        le=MAX_SEMANTIC_PRODUCT_PRICE,
+    )
+    in_stock: Optional[bool] = True
+    page: int = Field(default=1, ge=1, le=50)
+    page_size: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("query")
+    @classmethod
+    def require_nonblank_query(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A non-empty search query is required.")
+        return value
+
+    @model_validator(mode="after")
+    def require_valid_price_range(self):
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("Minimum price cannot exceed maximum price.")
+        return self
+
+
+class SemanticProductMatch(BaseModel):
+    product: ProductResponse
+    similarity: float = Field(ge=0, le=1)
+
+
+class SemanticProductSearchResponse(BaseModel):
+    items: list[SemanticProductMatch]
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=20)
+    has_more: bool
 
 
 class ProductImageOperationResponse(BaseModel):
@@ -671,6 +726,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str = Field(min_length=1, max_length=12000)
     session_id: UUID
+    products: list[ProductResponse] = Field(default_factory=list, max_length=5)
 
 
 class ChatMessageResponse(BaseModel):

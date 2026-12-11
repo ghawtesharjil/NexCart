@@ -710,6 +710,14 @@ class Phase6ServiceTests(unittest.TestCase):
             self.customer.id,
         )
         self.assertEqual(len([item for item in requests if item["order_id"] == order.id]), 2)
+        limited_requests = return_service.list_customer_return_requests(
+            self.session,
+            self.customer.id,
+            order_id=order.id,
+            limit=1,
+        )
+        self.assertEqual(len(limited_requests), 1)
+        self.assertEqual(limited_requests[0]["order_id"], order.id)
 
         notifications = (
             self.session.query(Notification)

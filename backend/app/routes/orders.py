@@ -9,6 +9,7 @@ from app.core.coupon_service import (
     release_coupon_reservation,
     validate_coupon_for_customer,
 )
+from app.core.customer_order_service import get_customer_orders
 from app.database import get_db
 from app.core.notification_service import create_notification
 from app.models import (
@@ -279,12 +280,7 @@ def get_my_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_customer)
 ):
-    return (
-        db.query(Order)
-        .filter(Order.user_id == current_user.id)
-        .order_by(Order.created_at.desc())
-        .all()
-    )
+    return get_customer_orders(db, current_user.id)
 
 
 # --------------------------------

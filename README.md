@@ -51,7 +51,7 @@ The E-Commerce Website is a web-based platform designed to allow customers to br
 
 
 
-python
+python   
 ## Product image storage
 
 Product image uploads are handled by the FastAPI backend and stored in

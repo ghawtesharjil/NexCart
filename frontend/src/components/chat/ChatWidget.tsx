@@ -5,18 +5,24 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth, type AuthStatus } from "@/components/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
+import { getChatErrorMessage } from "@/lib/chat-error-message.mjs";
+import { createChatSubmitLock } from "@/lib/chat-submit-lock.mjs";
+import { ProductImage } from "@/components/products/product-image";
+import { formatProductPrice } from "@/lib/format-product-price";
 import {
   getChatHistory,
   sendChatMessage,
   type ChatMessage,
   type ChatRole,
 } from "@/lib/api/chat";
+import type { ProductResponse } from "@/types/product";
 
 interface ChatBubble {
   id: number | string;
   role: ChatRole;
   content: string;
   created_at: string;
+  products?: ProductResponse[];
 }
 
 interface ChatPanelProps {
@@ -28,19 +34,10 @@ interface ChatPanelProps {
 }
 
 function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) {
-    return "The chat is busy. Please wait a moment and try again.";
+  if (error instanceof ApiError) {
+    return getChatErrorMessage(error.status, error.detail);
   }
-  if (
-    error instanceof ApiError &&
-    [502, 503, 504].includes(error.status)
-  ) {
-    return "The assistant is temporarily unavailable. Please try again later.";
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "The chat service is unavailable. Please try again.";
+  return getChatErrorMessage(null, null);
 }
 
 function toChatBubbles(messages: ChatMessage[]): ChatBubble[] {
@@ -99,6 +96,7 @@ function ChatPanel({
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const localMessageId = useRef(0);
+  const requestLock = useRef(createChatSubmitLock());
 
   useEffect(() => {
     if (
@@ -202,7 +200,8 @@ function ChatPanel({
       !accessToken ||
       !storageKey ||
       isLoadingHistory ||
-      isSending
+      isSending ||
+      !requestLock.current.acquire()
     ) {
       return;
     }
@@ -210,10 +209,11 @@ function ChatPanel({
     setError(null);
     setIsSending(true);
     const createdAt = new Date().toISOString();
+    const optimisticMessageId = `local-${localMessageId.current++}`;
     setMessages((current) => [
       ...current,
       {
-        id: `local-${localMessageId.current++}`,
+        id: optimisticMessageId,
         role: "user",
         content: message,
         created_at: createdAt,
@@ -234,6 +234,7 @@ function ChatPanel({
           role: "assistant",
           content: response.reply,
           created_at: new Date().toISOString(),
+          products: response.products ?? [],
         },
       ]);
       try {
@@ -242,6 +243,9 @@ function ChatPanel({
         setError("Your reply arrived, but this tab could not save the chat ID.");
       }
     } catch (sendError) {
+      setMessages((current) =>
+        current.filter((message) => message.id !== optimisticMessageId),
+      );
       if (sendError instanceof ApiError && sendError.status === 401) {
         signOut();
         setError("Your sign-in expired. Sign in again to continue chatting.");
@@ -262,6 +266,7 @@ function ChatPanel({
         setError(getErrorMessage(sendError));
       }
     } finally {
+      requestLock.current.release();
       setIsSending(false);
     }
   }
@@ -291,7 +296,7 @@ function ChatPanel({
             NexCart Assistant
           </h2>
           <p className="text-xs text-muted">
-            General shopping help; no live order or inventory access
+            Shopping help and account-specific answers
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -355,7 +360,7 @@ function ChatPanel({
                 How can we help?
               </p>
               <p className="mt-1 text-sm text-muted">
-                Ask a general question about shopping with NexCart.
+                Ask about products, your orders, cart, or wishlist.
               </p>
             </div>
           )}
@@ -364,15 +369,55 @@ function ChatPanel({
             className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
             key={message.id}
           >
-            <p
-              className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${
-                message.role === "user"
-                  ? "rounded-br-md bg-brand text-brand-contrast"
-                  : "rounded-bl-md bg-soft text-foreground"
+            <div
+              className={`flex w-full flex-col gap-2 ${
+                message.role === "user" ? "items-end" : "items-start"
               }`}
             >
-              {message.content}
-            </p>
+              <p
+                className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${
+                  message.role === "user"
+                    ? "rounded-br-md bg-brand text-brand-contrast"
+                    : "rounded-bl-md bg-soft text-foreground"
+                }`}
+              >
+                {message.content}
+              </p>
+              {message.products?.length ? (
+                <div className="grid w-full max-w-[85%] gap-2">
+                  {message.products.map((product) => (
+                    <Link
+                      aria-label={`View ${product.name} details`}
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-2 transition-colors hover:border-brand/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      href={`/products/${product.id}`}
+                      key={product.id}
+                    >
+                      <ProductImage
+                        alt={product.name}
+                        className="size-16 shrink-0 rounded-lg"
+                        fit="contain"
+                        imageUrl={product.image_url}
+                        loading="lazy"
+                        sizes="64px"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-medium text-foreground">
+                          {product.name}
+                        </span>
+                        <span className="mt-1 block text-sm font-semibold text-foreground">
+                          {formatProductPrice(product.price)}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          {product.stock > 0
+                            ? `${product.stock} in stock`
+                            : "Out of stock"}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
         ))}
         {isSending && (

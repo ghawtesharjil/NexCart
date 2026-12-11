@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.cart_service import format_cart_response
 from app.core.dependencies import get_current_customer
 from app.core.product_eligibility import (
     is_approved_vendor,
@@ -70,40 +71,6 @@ def lock_customer_cart(
         )
 
     return locked_cart
-
-
-# -----------------------------
-# Helper: Format Cart Response
-# -----------------------------
-
-def format_cart_response(cart: Cart):
-
-    items = []
-    total_amount = Decimal("0.00")
-
-    for item in cart.items:
-
-        unit_price = Decimal(str(item.product.price))
-
-        line_total = unit_price * item.quantity
-
-        total_amount += line_total
-
-        items.append({
-            "id": item.id,
-            "product_id": item.product_id,
-            "product_name": item.product.name,
-            "quantity": item.quantity,
-            "unit_price": unit_price,
-            "line_total": line_total
-        })
-
-    return {
-        "id": cart.id,
-        "user_id": cart.user_id,
-        "items": items,
-        "total_amount": total_amount
-    }
 
 
 # -----------------------------

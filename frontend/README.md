@@ -50,9 +50,9 @@ const profile = await apiClient.get<UserResponse>("/auth/me", {
 
 The customer authentication provider validates every saved session by calling `/auth/me` and accepts only profiles whose actual `role` is `"customer"`. Login stores the verified access token in `sessionStorage` for the current browser tab. This is a temporary frontend-only approach: JavaScript running on the page can read that token, so it remains exposed to XSS and is not equivalent to a secure HttpOnly cookie. No refresh-token or logout API is available; logout clears the tab's stored token locally.
 
-## Gemini support chat
+## Local AI support chat
 
-The authenticated chat widget is mounted in the shared application layout and calls the FastAPI `/api/chat` endpoints with the existing Bearer token. The Gemini key remains backend-only in `backend/.env`; never place it in a `NEXT_PUBLIC_` variable. Configure `GEMINI_MODEL` in the backend environment, or use the `gemini-2.5-flash` default. Apply the existing chat-table migration before enabling chat in a deployment. The assistant does not have live catalog, inventory, order, or policy access and must not invent those details.
+The authenticated chat widget is mounted in the shared application layout and calls the FastAPI `/api/chat` endpoints with the existing Bearer token. Chat uses the local llama.cpp model configured by `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL`, and the optional `LOCAL_LLM_API_KEY` in the backend environment. The browser never calls the local model directly. Product retrieval, authenticated order/cart context, and return-policy context come from existing backend services; the model cannot execute SQL or perform state-changing actions. If the local model is unavailable, chat returns a safe error and does not contact a remote provider. Apply the existing chat-table migration before enabling chat in a deployment.
 
 ## Current gaps and integration limits
 

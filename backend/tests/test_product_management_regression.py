@@ -2,9 +2,11 @@ import unittest
 from uuid import uuid4
 
 from fastapi import HTTPException
+from fastapi import BackgroundTasks
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from unittest.mock import patch
 
 from app.core.dependencies import get_product_manager
 from app.database import Base
@@ -74,6 +76,7 @@ class ProductManagementRegressionTests(unittest.TestCase):
                 stock=4,
                 category="Regression",
             ),
+            BackgroundTasks(),
             self.session,
             self.vendor,
         )
@@ -93,6 +96,7 @@ class ProductManagementRegressionTests(unittest.TestCase):
         updated = products.update_product(
             self.own_product.id,
             ProductUpdate(price=35, stock=8),
+            BackgroundTasks(),
             self.session,
             self.vendor,
         )
@@ -103,6 +107,7 @@ class ProductManagementRegressionTests(unittest.TestCase):
             products.update_product(
                 self.foreign_product.id,
                 ProductUpdate(name="Unauthorized change"),
+                BackgroundTasks(),
                 self.session,
                 self.vendor,
             )
@@ -125,6 +130,53 @@ class ProductManagementRegressionTests(unittest.TestCase):
         )
         self.assertEqual(deletion["message"], "Product deleted successfully")
         self.assertIsNone(self.session.get(Product, created.id))
+
+    def test_create_and_semantic_field_updates_schedule_embedding_sync(self):
+        create_tasks = BackgroundTasks()
+        with patch(
+            "app.routes.products.semantic_product_search_enabled",
+            return_value=True,
+        ):
+            created = products.create_product(
+                ProductCreate(
+                    name="Fresh listing",
+                    description="New local embedding",
+                    price=39.99,
+                    stock=2,
+                    category="Regression",
+                ),
+                create_tasks,
+                self.session,
+                self.vendor,
+            )
+
+        self.assertEqual(len(create_tasks.tasks), 1)
+        self.assertEqual(create_tasks.tasks[0].args, (created.id,))
+
+        inventory_tasks = BackgroundTasks()
+        content_tasks = BackgroundTasks()
+        with patch(
+            "app.routes.products.semantic_product_search_enabled",
+            return_value=True,
+        ):
+            products.update_product(
+                created.id,
+                ProductUpdate(stock=5),
+                inventory_tasks,
+                self.session,
+                self.vendor,
+            )
+            products.update_product(
+                created.id,
+                ProductUpdate(description="Updated searchable text"),
+                content_tasks,
+                self.session,
+                self.vendor,
+            )
+
+        self.assertEqual(inventory_tasks.tasks, [])
+        self.assertEqual(len(content_tasks.tasks), 1)
+        self.assertEqual(content_tasks.tasks[0].args, (created.id,))
 
     def test_customers_and_unapproved_vendors_cannot_manage_products(self):
         for user in (self.customer, self.pending_vendor):

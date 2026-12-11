@@ -141,13 +141,23 @@ def create_customer_return_request(
     return _format_request(db, request)
 
 
-def list_customer_return_requests(db: Session, customer_id: int) -> list[dict]:
-    requests = (
+def list_customer_return_requests(
+    db: Session,
+    customer_id: int,
+    *,
+    order_id: int | None = None,
+    limit: int | None = None,
+) -> list[dict]:
+    query = (
         db.query(ReturnRequest)
         .filter(ReturnRequest.user_id == customer_id)
         .order_by(ReturnRequest.created_at.desc(), ReturnRequest.id.desc())
-        .all()
     )
+    if order_id is not None:
+        query = query.filter(ReturnRequest.order_id == order_id)
+    if limit is not None:
+        query = query.limit(limit)
+    requests = query.all()
     return [_format_request(db, request) for request in requests]
 
 

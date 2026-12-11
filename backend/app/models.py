@@ -9,15 +9,18 @@ from sqlalchemy import (
     CheckConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     Numeric,
     ForeignKey,
     ForeignKeyConstraint,
+    PrimaryKeyConstraint,
     UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import relationship
+from pgvector.sqlalchemy import Vector
 
 from app.database import Base
 
@@ -64,6 +67,46 @@ class Product(Base):
         "WishlistItem",
         back_populates="product",
         cascade="all, delete-orphan",
+    )
+
+
+class ProductEmbedding(Base):
+    __tablename__ = "product_embeddings"
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "product_id",
+            "model_id",
+            name="pk_product_embeddings",
+        ),
+        CheckConstraint(
+            "embedding_dimensions = 384",
+            name="ck_product_embeddings_dimensions",
+        ),
+    )
+
+    product_id = Column(
+        Integer,
+        ForeignKey(
+            "products.id",
+            name="fk_product_embeddings_product",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+    model_id = Column(String(255), nullable=False)
+    embedding_dimensions = Column(SmallInteger, nullable=False)
+    content_fingerprint = Column(String(64), nullable=False)
+    embedding = Column(Vector(384), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
 

@@ -46,6 +46,7 @@ class CorsConfigurationTests(unittest.TestCase):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Authentication required"},
+                headers={"Retry-After": "60"},
             )
 
         @fastapi_app.get("/broken")
@@ -152,6 +153,10 @@ class CorsConfigurationTests(unittest.TestCase):
         self.assertEqual(error_start["status"], 401)
         self.assertIn(
             (b"access-control-allow-origin", b"http://localhost:3000"),
+            error_start["headers"],
+        )
+        self.assertIn(
+            (b"access-control-expose-headers", b"Retry-After"),
             error_start["headers"],
         )
 

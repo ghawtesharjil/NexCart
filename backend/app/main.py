@@ -39,6 +39,7 @@ Base.metadata.create_all(
         for table in Base.metadata.tables.values()
         if table.name
         not in {
+            models.ProductEmbedding.__tablename__,
             models.ProductImageCleanup.__tablename__,
             models.ProductImageCleanupRequeueAudit.__tablename__,
             models.Wishlist.__tablename__,
