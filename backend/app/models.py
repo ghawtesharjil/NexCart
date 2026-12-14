@@ -110,6 +110,34 @@ class ProductEmbedding(Base):
     )
 
 
+class ProductKnowledge(Base):
+    __tablename__ = "product_knowledge"
+    __table_args__ = (
+        CheckConstraint(
+            "doc_type IN ('product', 'policy')",
+            name="ck_product_knowledge_doc_type",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(
+        Integer,
+        ForeignKey("products.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    doc_type = Column(String(16), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    content = Column(Text, nullable=False)
+    in_stock = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    embedding = Column(Vector(384), nullable=False)
+
+
 class ProductImageCleanup(Base):
     __tablename__ = "product_image_cleanup_jobs"
     __table_args__ = (

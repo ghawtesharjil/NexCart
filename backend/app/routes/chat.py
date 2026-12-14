@@ -26,11 +26,19 @@ from app.core.product_embeddings import (
 from app.core.semantic_product_search import SemanticProductSearchError
 from app.database import get_db
 from app.models import ChatMessage, ChatRateLimit, ChatSession, User
+from app.services.chat_service import (
+    generate_grounded_response,
+    is_small_talk,
+    resolve_confirmation_response,
+    search_product_knowledge,
+)
 from app.schemas import (
     ChatHistoryResponse,
     ChatMessageResponse,
     ChatRequest,
     ChatResponse,
+    GroundedChatRequest,
+    GroundedChatResponse,
 )
 
 
@@ -92,12 +100,85 @@ def _consume_rate_limit(db: Session, user_id: int) -> None:
         )
 
 
-@router.post("", response_model=ChatResponse)
+@router.post("", response_model=ChatResponse | GroundedChatResponse)
 async def send_chat_message(
-    payload: ChatRequest,
+    payload: ChatRequest | GroundedChatRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if isinstance(payload, GroundedChatRequest):
+        if contains_sensitive_credentials(payload.message) or any(
+            contains_sensitive_credentials(entry.content)
+            for entry in payload.history
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Remove passwords, access tokens, API keys, and payment "
+                    "details before sending."
+                ),
+            )
+
+        _consume_rate_limit(db, current_user.id)
+        try:
+            confirmation = await run_in_threadpool(
+                resolve_confirmation_response,
+                db,
+                payload.message,
+                payload.history,
+            )
+            if confirmation is not None:
+                db.rollback()
+                reply, sources_used = confirmation
+                return GroundedChatResponse(
+                    reply=reply,
+                    sources_used=sources_used,
+                )
+
+            if is_small_talk(payload.message):
+                reply, sources_used = generate_grounded_response(
+                    payload.message,
+                    [],
+                )
+                return GroundedChatResponse(
+                    reply=reply,
+                    sources_used=sources_used,
+                )
+
+            previous_user_messages = [
+                entry.content
+                for entry in payload.history
+                if entry.role == "user"
+            ][-3:]
+            search_query = " ".join(
+                [*previous_user_messages, payload.message]
+            )
+            matches = await run_in_threadpool(
+                search_product_knowledge,
+                db,
+                search_query,
+            )
+        except SQLAlchemyError as error:
+            db.rollback()
+            logger.warning(
+                "Grounded knowledge retrieval failed error_type=%s",
+                type(error).__name__,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Product and policy search is temporarily unavailable.",
+            ) from None
+
+        db.rollback()
+        reply, sources_used = generate_grounded_response(
+            payload.message,
+            matches,
+        )
+        return GroundedChatResponse(
+            reply=reply,
+            sources_used=sources_used,
+        )
+
     if contains_sensitive_credentials(payload.message):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -2,7 +2,7 @@ import unittest
 from decimal import Decimal
 from uuid import uuid4
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -111,13 +111,20 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             self.session,
             self.customer,
         )
+        checkout_tasks = BackgroundTasks()
         order = order_routes.create_order(
             OrderCreate(
                 shipping_address="1 Regression Road, Test City",
             ),
             self.session,
             self.customer,
+            checkout_tasks,
         )
+        self.assertEqual(
+            [task.func for task in checkout_tasks.tasks],
+            [order_routes.sync_product_knowledge],
+        )
+        self.assertEqual(checkout_tasks.tasks[0].args, (self.product.id,))
         self.assertEqual(order.total_amount, Decimal("51.00"))
         self.assertTrue(order.customer_can_cancel)
         self.session.refresh(self.product)
@@ -142,11 +149,18 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             )
         self.assertEqual(order_denied.exception.status_code, 404)
 
+        cancellation_tasks = BackgroundTasks()
         cancelled = order_routes.cancel_order(
             order.id,
             self.session,
             self.customer,
+            cancellation_tasks,
         )
+        self.assertEqual(
+            [task.func for task in cancellation_tasks.tasks],
+            [order_routes.sync_product_knowledge],
+        )
+        self.assertEqual(cancellation_tasks.tasks[0].args, (self.product.id,))
         self.assertEqual(cancelled.status, "cancelled")
         tracking = order_routes.get_order_tracking(
             order.id,

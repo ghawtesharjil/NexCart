@@ -723,10 +723,35 @@ class ChatRequest(BaseModel):
     session_id: UUID | None = None
 
 
+class ChatHistoryEntry(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    role: Literal["user", "assistant"]
+    content: StrictStr = Field(min_length=1, max_length=4000)
+
+
+class GroundedChatRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    message: StrictStr = Field(min_length=1, max_length=4000)
+    history: list[ChatHistoryEntry] = Field(max_length=20)
+
+
 class ChatResponse(BaseModel):
     reply: str = Field(min_length=1, max_length=12000)
     session_id: UUID
     products: list[ProductResponse] = Field(default_factory=list, max_length=5)
+
+
+class GroundedChatResponse(BaseModel):
+    reply: str = Field(min_length=1, max_length=12000)
+    sources_used: int = Field(ge=0, le=5)
 
 
 class ChatMessageResponse(BaseModel):

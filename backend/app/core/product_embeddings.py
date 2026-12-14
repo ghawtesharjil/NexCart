@@ -182,6 +182,10 @@ def _get_model(model_id: str) -> TextEmbedding:
         return model
 
 
+def get_cached_embedding_model(model_id: str) -> TextEmbedding:
+    return _get_model(model_id)
+
+
 def _embed(text: str, model_id: str) -> list[float]:
     normalized = normalize_embedding_text(text)
     if not normalized:

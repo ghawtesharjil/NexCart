@@ -3,6 +3,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -26,6 +27,7 @@ from app.models import (
     Wishlist,
 )
 from app.schemas import ProductResponse
+from app.services.chat_service import KnowledgeMatch
 from app.routes.chat import router as chat_router
 
 
@@ -173,6 +175,141 @@ class ChatRouteTests(unittest.TestCase):
         )
         self.assertEqual([message.role for message in messages], ["user", "assistant"])
         self.assertEqual(generate.call_count, 1)
+
+    def test_history_payload_uses_grounded_response_contract(self):
+        with (
+            patch(
+                "app.routes.chat.search_product_knowledge",
+                return_value=[],
+            ) as search,
+            patch(
+                "app.routes.chat.generate_grounded_response",
+                return_value=(
+                    "I couldn't find a matching in-stock product.",
+                    0,
+                ),
+            ),
+        ):
+            response_status, response = self.request(
+                "POST",
+                "/api/chat",
+                {
+                    "message": "What is its price?",
+                    "history": [
+                        {"role": "user", "content": "Find a laptop"},
+                        {
+                            "role": "assistant",
+                            "content": "You might like this product.",
+                        },
+                    ],
+                },
+            )
+
+        self.assertEqual(response_status, 200)
+        self.assertEqual(
+            set(response),
+            {"reply", "sources_used"},
+        )
+        self.assertEqual(response["sources_used"], 0)
+        search.assert_called_once()
+        self.assertEqual(
+            search.call_args.args[1],
+            "Find a laptop What is its price?",
+        )
+        self.assertEqual(self.db.query(ChatSession).count(), 0)
+
+    def test_grounded_greeting_skips_vector_search(self):
+        with patch("app.routes.chat.search_product_knowledge") as search:
+            response_status, response = self.request(
+                "POST",
+                "/api/chat",
+                {"message": "Hi!", "history": []},
+            )
+
+        self.assertEqual(response_status, 200)
+        self.assertEqual(response["sources_used"], 0)
+        self.assertIn("Hi!", response["reply"])
+        search.assert_not_called()
+
+    def test_grounded_cart_question_returns_navigation_steps(self):
+        guide = SimpleNamespace(
+            doc_type="policy",
+            title="Shopping Cart and Checkout",
+            content=(
+                "1. Open Shopping cart and choose Checkout. "
+                "2. Enter a shipping address and select Place order."
+            ),
+            in_stock=True,
+        )
+        with patch(
+            "app.routes.chat.search_product_knowledge",
+            return_value=[KnowledgeMatch(guide, 0.2)],
+        ):
+            response_status, response = self.request(
+                "POST",
+                "/api/chat",
+                {"message": "Where is my cart and how do I checkout?", "history": []},
+            )
+
+        self.assertEqual(response_status, 200)
+        self.assertEqual(response["sources_used"], 1)
+        self.assertIn("Shopping cart", response["reply"])
+        self.assertIn("Place order", response["reply"])
+
+    def test_grounded_confirmations_use_history_without_searching_raw_reply(self):
+        guide = SimpleNamespace(
+            doc_type="policy",
+            title="Returns and Refunds",
+            content="Approved refunds go to the original payment method.",
+            in_stock=True,
+        )
+        history = [
+            {
+                "role": "assistant",
+                "content": (
+                    "Open My Orders to track or cancel an order. Would you "
+                    "like to check our return and refund policy, or browse "
+                    "available products?"
+                ),
+            }
+        ]
+
+        with (
+            patch(
+                "app.services.chat_service.search_product_knowledge",
+                return_value=[KnowledgeMatch(guide, 0.2)],
+            ) as confirmation_search,
+            patch("app.routes.chat.search_product_knowledge") as raw_search,
+        ):
+            yes_status, yes_response = self.request(
+                "POST",
+                "/api/chat",
+                {"message": "yes", "history": history},
+            )
+            no_status, no_response = self.request(
+                "POST",
+                "/api/chat",
+                {"message": "no", "history": history},
+            )
+            standalone_status, standalone_response = self.request(
+                "POST",
+                "/api/chat",
+                {"message": "yes", "history": []},
+            )
+
+        self.assertEqual(yes_status, 200)
+        self.assertEqual(yes_response["sources_used"], 1)
+        self.assertIn(guide.content, yes_response["reply"])
+        confirmation_search.assert_called_once()
+
+        self.assertEqual(no_status, 200)
+        self.assertEqual(no_response["sources_used"], 0)
+        self.assertIn("Got it!", no_response["reply"])
+
+        self.assertEqual(standalone_status, 200)
+        self.assertEqual(standalone_response["sources_used"], 0)
+        self.assertIn("What would you like help with", standalone_response["reply"])
+        raw_search.assert_not_called()
 
     def test_semantic_products_are_passed_to_the_assistant_and_returned(self):
         context = [

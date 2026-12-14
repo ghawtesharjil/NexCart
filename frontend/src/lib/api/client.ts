@@ -33,13 +33,8 @@ export class ApiError extends Error {
 function getApiBaseUrl(): string {
   const configuredUrl =
     process.env.NEXT_PUBLIC_API_URL?.trim() ||
-    process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
-
-  if (!configuredUrl) {
-    throw new Error(
-      "NEXT_PUBLIC_API_URL is not set. Copy .env.example to .env.local and configure the backend URL before making API requests.",
-    );
-  }
+    process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ||
+    "http://localhost:8000";
 
   let parsedUrl: URL;
   try {

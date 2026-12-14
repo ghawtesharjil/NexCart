@@ -53,10 +53,12 @@ from app.core.product_embeddings import (
     sync_product_embedding_in_background,
 )
 from app.database import get_db
+from app.services.knowledge_sync import sync_product_knowledge
 from app.models import (
     Product,
     ProductImageCleanup,
     ProductImageCleanupRequeueAudit,
+    ProductKnowledge,
     User,
 )
 from app.schemas import (
@@ -189,8 +191,9 @@ def create_product(
 
     db.add(db_product)
     db.commit()
-    db.refresh(db_product)
+    background_tasks.add_task(sync_product_knowledge, db_product.id)
     _schedule_product_embedding_sync(background_tasks, db_product.id)
+    db.refresh(db_product)
 
     return db_product
 
@@ -726,12 +729,13 @@ def update_product(
             setattr(product, key, value)
 
         db.commit()
-        db.refresh(product)
+        background_tasks.add_task(sync_product_knowledge, product.id)
         if embedding_content_changed:
             _schedule_product_embedding_sync(
                 background_tasks,
                 product.id,
             )
+        db.refresh(product)
 
         return product
 
@@ -745,7 +749,8 @@ def update_product(
 def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_product_manager)
+    current_user: User = Depends(get_product_manager),
+    background_tasks: BackgroundTasks = None,
 ):
     product = (
         db.query(Product)
@@ -781,11 +786,18 @@ def delete_product(
                 "The product was deleted, but its image could not be queued "
                 "for cleanup because its storage ID was unavailable."
             )
+        db.query(ProductKnowledge).filter(
+            ProductKnowledge.product_id == product.id,
+            ProductKnowledge.doc_type == "product",
+        ).delete(synchronize_session=False)
         db.delete(product)
         db.commit()
     except (SQLAlchemyError, ValueError):
         db.rollback()
         raise
+
+    if background_tasks is not None:
+        background_tasks.add_task(sync_product_knowledge, product_id)
 
     if cleanup_job is not None:
         cleanup_warning = process_product_image_cleanup_job(db, cleanup_job.id)
