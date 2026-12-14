@@ -10,6 +10,8 @@ from app.core.coupon_service import (
     validate_coupon_for_customer,
 )
 from app.core.customer_order_service import get_customer_orders
+from app.core.order_service import restore_order_stock
+from app.core.pricing import delivery_fee_for_subtotal
 from app.database import get_db
 from app.core.notification_service import create_notification
 from app.models import (
@@ -54,36 +56,6 @@ ORDER_STATUS_TRANSITIONS = {
     "cancelled": set()
 }
 FULFILLMENT_STATUSES = {"processing", "shipped", "delivered"}
-
-
-def _restore_order_stock(db: Session, order: Order) -> list[int]:
-    items = sorted(order.items, key=lambda item: (item.product_id, item.id))
-    products = {}
-
-    for product_id in sorted({item.product_id for item in items}):
-        product = (
-            db.query(Product)
-            .filter(Product.id == product_id)
-            .with_for_update()
-            .populate_existing()
-            .first()
-        )
-
-        if product is None:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "Cannot cancel this order because a required product "
-                    "no longer exists"
-                )
-            )
-
-        products[product_id] = product
-
-    for item in items:
-        products[item.product_id].stock += item.quantity
-
-    return sorted(products)
 
 
 # --------------------------------
@@ -204,13 +176,15 @@ def create_order(
                 lock=True,
             )
 
+        delivery_fee = delivery_fee_for_subtotal(total_amount)
         new_order = Order(
             user_id=current_user.id,
             shipping_address=order_data.shipping_address,
             subtotal_amount=total_amount,
             discount_amount=discount_amount,
+            delivery_fee=delivery_fee,
             coupon_code=coupon.code if coupon else None,
-            total_amount=total_amount - discount_amount,
+            total_amount=total_amount - discount_amount + delivery_fee,
             status="pending",
             payment_status="pending"
         )
@@ -412,7 +386,7 @@ def cancel_order(
         )
 
     try:
-        restored_product_ids = _restore_order_stock(db, order)
+        restored_product_ids = restore_order_stock(db, order)
         release_coupon_reservation(db, order.id)
         previous_status = order.status
         order.status = "cancelled"
@@ -494,6 +468,11 @@ def get_vendor_orders(
             (item.line_total for item in order.items),
             Decimal("0.00"),
         )
+        merchandise_total = max(
+            (order.subtotal_amount or order_items_subtotal)
+            - (order.discount_amount or Decimal("0.00")),
+            Decimal("0.00"),
+        )
         sale_is_recognized = (
             order.payment_status == "paid"
             and order.status != "cancelled"
@@ -512,7 +491,7 @@ def get_vendor_orders(
             sales_revenue = Decimal("0.00")
             if sale_is_recognized and order_items_subtotal > 0:
                 sales_revenue = (
-                    order.total_amount
+                    merchandise_total
                     * item.line_total
                     / order_items_subtotal
                 ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -627,7 +606,7 @@ def update_order_status(
                 )
 
         if status_data.status == "cancelled":
-            _restore_order_stock(db, order)
+            restore_order_stock(db, order)
             release_coupon_reservation(db, order.id)
 
         previous_status = order.status

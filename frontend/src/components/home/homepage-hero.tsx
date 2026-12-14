@@ -10,19 +10,19 @@ const slides = [
     eyebrow: "Discover something different",
     title: "Good finds for the way you live.",
     description:
-      "Explore products listed by independent NexCart sellers, with clear details and current prices.",
+      "Explore products listed by independent Sarvify sellers, with clear details and current prices.",
     action: "Explore products",
     href: "/products",
-    accent: "bg-[#f0f3e8]",
+    accent: "bg-[#e6f7f9]",
   },
   {
     eyebrow: "A marketplace with people behind it",
     title: "Meet the sellers behind the products.",
     description:
       "Browse a growing marketplace built to bring independent sellers and curious shoppers together.",
-    action: "Discover NexCart",
+    action: "Discover Sarvify",
     href: "/about",
-    accent: "bg-[#f5e9dd]",
+    accent: "bg-[#edf6fa]",
   },
   {
     eyebrow: "Make room for good things",
@@ -31,41 +31,41 @@ const slides = [
       "Choose a category, compare the details and find something that fits your everyday.",
     action: "Browse categories",
     href: "#shop-by-category",
-    accent: "bg-[#eaf0ed]",
+    accent: "bg-[#edf6f8]",
   },
 ];
 
 function MarketplaceVisual() {
   return (
     <div
-      aria-label="NexCart marketplace highlights"
+      aria-label="Sarvify marketplace highlights"
       className="relative mx-auto w-full max-w-[30rem]"
       role="img"
     >
       <div
         aria-hidden="true"
-        className="absolute -inset-x-3 inset-y-4 rotate-[-4deg] rounded-[2rem] bg-[#bfd6bf] sm:-inset-x-5"
+        className="absolute -inset-x-3 inset-y-4 rotate-[-4deg] rounded-[2rem] bg-[#ccebef] sm:-inset-x-5"
       />
-      <div className="relative isolate overflow-hidden rounded-[2rem] bg-[#17362a] p-6 text-white shadow-[0_34px_80px_-40px_rgba(23,54,42,0.68)] sm:p-8">
+      <div className="relative isolate overflow-hidden rounded-[2rem] bg-brand-ink p-6 text-white shadow-[0_34px_80px_-40px_rgba(18,27,49,0.68)] sm:p-8">
         <div
           aria-hidden="true"
-          className="absolute -right-20 -top-24 h-64 w-64 rounded-full border-[34px] border-[#a8d5b6]/15"
+          className="absolute -right-20 -top-24 h-64 w-64 rounded-full border-[34px] border-[#8bdce5]/20"
         />
         <div
           aria-hidden="true"
-          className="absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#a8d5b6]/10 blur-2xl"
+          className="absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-brand-accent/10 blur-2xl"
         />
         <div className="relative flex items-center justify-between gap-4">
-          <span           className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fffefa] text-xl font-bold text-[#17362a]">
-            N
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-xl font-bold text-brand">
+            S
           </span>
           <span className="rounded-full border border-white/20 px-3 py-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-white/75">
-            The NexCart marketplace
+            The Sarvify marketplace
           </span>
         </div>
 
         <div className="relative mt-9">
-          <p className="text-sm font-semibold text-[#a8d5b6]">
+          <p className="text-sm font-semibold text-[#9ee8ef]">
             Independent sellers. Everyday discoveries.
           </p>
           <p className="mt-2 max-w-sm font-editorial text-3xl leading-tight tracking-[-0.035em] sm:text-4xl">
@@ -74,10 +74,10 @@ function MarketplaceVisual() {
         </div>
 
         <div className="relative mt-7 grid grid-cols-2 gap-3 sm:gap-4">
-          <div className="rounded-2xl bg-[#edf4eb] p-4 text-[#19372a] sm:p-5">
+          <div className="rounded-2xl bg-[#e6f7f9] p-4 text-brand-ink sm:p-5">
             <span
               aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d7e8d8]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ccebef]"
             >
               <svg
                 className="h-5 w-5"
@@ -93,14 +93,14 @@ function MarketplaceVisual() {
               </svg>
             </span>
             <p className="mt-5 text-sm font-semibold">Find your everyday</p>
-            <p className="mt-1 text-xs leading-5 text-[#456451]">
+            <p className="mt-1 text-xs leading-5 text-[#42616b]">
               Useful picks for the way you live
             </p>
           </div>
-          <div className="mt-6 rounded-2xl bg-[#f5eee2] p-4 text-[#414a31] sm:mt-8 sm:p-5">
+          <div className="mt-6 rounded-2xl bg-[#edf6fa] p-4 text-brand-ink sm:mt-8 sm:p-5">
             <span
               aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e9dfcc]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ccebef]"
             >
               <svg
                 className="h-5 w-5"
@@ -116,7 +116,7 @@ function MarketplaceVisual() {
               </svg>
             </span>
             <p className="mt-5 text-sm font-semibold">Shop independent</p>
-            <p className="mt-1 text-xs leading-5 text-[#66704e]">
+            <p className="mt-1 text-xs leading-5 text-[#4b626e]">
               Meet the sellers behind the finds
             </p>
           </div>
@@ -125,7 +125,7 @@ function MarketplaceVisual() {
         <div className="relative mt-5 flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-4">
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7a084] text-[#17362a]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent text-brand-ink"
           >
             <svg
               className="h-5 w-5"
@@ -171,7 +171,7 @@ export function HomepageHero() {
 
   return (
     <section
-      aria-label="Featured NexCart collections"
+      aria-label="Featured Sarvify collections"
       aria-roledescription="carousel"
       className="relative isolate overflow-hidden border-b border-border/80"
       onKeyDown={handleKeyDown}

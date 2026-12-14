@@ -10,6 +10,10 @@ import { ErrorState } from "@/components/ui/error-state";
 import { ApiError } from "@/lib/api/client";
 import { getCartApiErrorMessage } from "@/lib/api/cart";
 import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+} from "@/lib/auth/redirects";
+import {
   getProductApiErrorMessage,
   getProductsByIds,
 } from "@/lib/api/products";
@@ -63,7 +67,7 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
     auth.status !== "authenticated" ||
     auth.user?.role !== "customer" ||
     !auth.user.is_active ||
-    !auth.accessToken ||
+    !auth.sessionActive ||
     customerId !== order.user_id ||
     order.status !== "cancelled"
   ) {
@@ -197,7 +201,7 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
 
           if (error instanceof ApiError && [401, 403].includes(error.status)) {
             auth.signOut();
-            router.replace("/login");
+            router.replace(getLoginPath(getCurrentPathWithQuery()));
             return;
           }
 
@@ -214,7 +218,7 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
               [401, 403].includes(refreshError.status)
             ) {
               auth.signOut();
-              router.replace("/login");
+              router.replace(getLoginPath(getCurrentPathWithQuery()));
               return;
             }
 
@@ -259,7 +263,7 @@ export function ReorderOrderButton({ order }: ReorderOrderButtonProps) {
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {
         auth.signOut();
-        router.replace("/login");
+        router.replace(getLoginPath(getCurrentPathWithQuery()));
         return;
       }
       setErrorMessage(getCartApiErrorMessage(error));

@@ -23,8 +23,3 @@ export interface UserResponse {
   vendor_status: VendorStatus;
   created_at: string;
 }
-
-export interface TokenResponse {
-  access_token: string;
-  token_type: string;
-}

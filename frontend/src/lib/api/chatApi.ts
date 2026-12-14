@@ -19,13 +19,13 @@ export interface ChatResponse {
 }
 
 export async function sendGroundedChatMessage(
-  accessToken: string | null,
+  sessionActive: boolean,
   request: ChatRequest,
 ): Promise<ChatResponse> {
   const response = await apiClient.post<ChatResponse>(
     CHAT_ENDPOINTS.send,
     request,
-    accessToken ? { accessToken } : undefined,
+    { sessionActive },
   );
   if (
     !response ||

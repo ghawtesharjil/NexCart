@@ -16,10 +16,14 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
         "doc_type": "policy",
         "title": "Shipping and Delivery",
         "content": (
-            "Delivery serviceability, charges, and estimated arrival depend "
-            "on the delivery address and the options available at checkout. "
-            "Check your order details for status updates, and contact store "
-            "support if a shipment is delayed."
+            "All displayed product prices include applicable taxes. Standard "
+            "delivery is ₹49 when the merchandise subtotal before coupons is "
+            "below ₹499 and free when that pre-coupon subtotal is ₹499 or "
+            "above, across supported Indian delivery locations. Coupons apply "
+            "to merchandise only. Estimated delivery times depend on the "
+            "destination address and product availability; an estimate is "
+            "confirmed after order placement and is not guaranteed upfront. "
+            "Check My Orders for updates or email support@sarvify.in."
         ),
         "in_stock": True,
     },
@@ -28,10 +32,13 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
         "doc_type": "policy",
         "title": "Returns and Refunds",
         "content": (
-            "A return request can be submitted within 7 days of delivery for "
-            "a paid, delivered order. Requests are subject to order "
-            "eligibility and review. Approved refunds are handled through "
-            "Razorpay; check the order or return status for updates."
+            "A return request can be submitted within seven calendar days of "
+            "delivery for an eligible paid and delivered order. Requests are "
+            "subject to eligibility checks and review. Approved full-order "
+            "refunds go to the original payment method through Razorpay and "
+            "are expected within 5 to 7 business days after approval, subject "
+            "to bank and payment-provider processing times. Check order or "
+            "return status for updates."
         ),
         "in_stock": True,
     },
@@ -54,9 +61,47 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
         "title": "Customer Support",
         "content": (
             "For product, order, delivery, payment, return, or refund "
-            "questions, contact the store through its available support "
-            "channel and include your order ID when applicable. Never share "
-            "your password, card security code, UPI PIN, or one-time password."
+            "questions, email support@sarvify.in and include your order ID "
+            "when applicable. The expected first response is within 24 to 48 "
+            "hours, Monday through Saturday (IST). Never share your password, "
+            "card security code, UPI PIN, or one-time password."
+        ),
+        "in_stock": True,
+    },
+    {
+        "product_id": None,
+        "doc_type": "policy",
+        "title": "Terms of Service",
+        "content": (
+            "Sarvify brings customers and independent sellers together. "
+            "Customer cancellation is available only for pending unpaid "
+            "orders before a Razorpay checkout order is created; paid orders "
+            "and orders with an existing Razorpay checkout order cannot be "
+            "cancelled through the current order flow. Eligible paid and "
+            "delivered orders may be submitted for return within seven "
+            "calendar days of delivery, subject to review. These terms are "
+            "governed by the laws of India, with exclusive jurisdiction in "
+            "the competent courts located in Thane, Maharashtra, India."
+        ),
+        "in_stock": True,
+    },
+    {
+        "product_id": None,
+        "doc_type": "policy",
+        "title": "Privacy Policy",
+        "content": (
+            "Sarvify uses account details, order and delivery information, "
+            "return requests, and payment references to manage accounts, "
+            "fulfil orders, verify payments, provide support, and meet "
+            "applicable legal and accounting obligations. Signed-in customer "
+            "chat messages and assistant replies are saved in account chat "
+            "history. Razorpay processes payment transactions. Account and "
+            "profile data, including saved chat history, are retained while "
+            "the account is active; order, return, and transaction records "
+            "are retained as needed for fulfilment and legal, tax, audit, "
+            "dispute, and fraud-prevention obligations. Request account "
+            "closure or personal-data deletion at support@sarvify.in; "
+            "requests are subject to mandatory retention requirements."
         ),
         "in_stock": True,
     },
@@ -107,7 +152,7 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
             "adjust quantity with plus or minus, Remove an item or Clear "
             "cart, then choose Checkout. 2. Enter the shipping address for "
             "this order, optionally Apply a coupon, and select Place order; "
-            "NexCart opens the new order's details."
+            "Sarvify opens the new order's details."
         ),
         "in_stock": True,
     },
@@ -145,7 +190,7 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
             "1. Open order details and select Pay Now when payment is pending "
             "and the order is not cancelled; Razorpay Secure Checkout shows "
             "the payment methods available for that transaction, including "
-            "UPI only when offered. 2. Wait for NexCart to verify payment; "
+            "UPI only when offered. 2. Wait for Sarvify to verify payment; "
             "the order is confirmed as paid only after verification succeeds."
         ),
         "in_stock": True,
@@ -160,8 +205,9 @@ POLICY_DOCUMENTS: tuple[KnowledgeDocument, ...] = (
             "choose a reason, enter 10 to 2000 characters of details, and "
             "submit Request a return. 2. Check request status under Returns "
             "or order details, and check Notifications for order, return, "
-            "and refund updates; approved refunds go to the original payment "
-            "method."
+            "and refund updates; approved full-order refunds go to the "
+            "original payment method and are expected within 5 to 7 business "
+            "days after approval, subject to bank/payment-provider timing."
         ),
         "in_stock": True,
     },

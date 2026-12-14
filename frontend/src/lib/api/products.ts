@@ -270,12 +270,12 @@ export async function getProductsByIds(
 }
 
 export async function getMyProducts(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<ProductResponse[]> {
   const products = await apiClient.get<ProductResponse[]>(
     PRODUCT_ENDPOINTS.mine,
-    { accessToken, signal },
+    { sessionActive, signal },
   );
 
   if (!Array.isArray(products)) {
@@ -286,20 +286,20 @@ export async function getMyProducts(
 }
 
 export async function createProduct(
-  accessToken: string,
+  sessionActive: boolean,
   product: ProductCreate,
 ): Promise<ProductResponse> {
   return requireProduct(
     await apiClient.post<ProductResponse>(
       PRODUCT_ENDPOINTS.create,
       product,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function updateProduct(
-  accessToken: string,
+  sessionActive: boolean,
   productId: number,
   product: ProductUpdate,
 ): Promise<ProductResponse> {
@@ -311,7 +311,7 @@ export async function updateProduct(
     await apiClient.put<ProductResponse>(
       PRODUCT_ENDPOINTS.byId(productId),
       product,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
@@ -327,7 +327,7 @@ function requireImageOperation(
 }
 
 export async function uploadProductImage(
-  accessToken: string,
+  sessionActive: boolean,
   productId: number,
   file: File,
   onUploadProgress?: (percentage: number) => void,
@@ -342,13 +342,13 @@ export async function uploadProductImage(
     await apiClient.postForm<ProductImageOperationResponse>(
       PRODUCT_ENDPOINTS.image(productId),
       formData,
-      { accessToken, onUploadProgress },
+      { sessionActive, onUploadProgress },
     ),
   );
 }
 
 export async function removeProductImage(
-  accessToken: string,
+  sessionActive: boolean,
   productId: number,
 ): Promise<ProductImageOperationResponse> {
   if (!Number.isSafeInteger(productId) || productId < 1) {
@@ -358,7 +358,7 @@ export async function removeProductImage(
   return requireImageOperation(
     await apiClient.delete<ProductImageOperationResponse>(
       PRODUCT_ENDPOINTS.image(productId),
-      { accessToken },
+      { sessionActive },
     ),
   );
 }

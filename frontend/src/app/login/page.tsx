@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -12,14 +12,20 @@ import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import { apiClient } from "@/lib/api/client";
 import { AUTH_ENDPOINTS } from "@/lib/api/endpoints";
 import { getAuthErrorMessage } from "@/lib/auth/messages";
-import { getPostLoginPath } from "@/lib/auth/redirects";
-import type { TokenResponse, UserLogin } from "@/types/auth";
+import {
+  getPostLoginPath,
+  getRegistrationPath,
+  getSafeRelativePath,
+} from "@/lib/auth/redirects";
+import type { UserLogin, UserResponse } from "@/types/auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { sessionMessage, signIn, status, user } = useAuth();
+  const returnTo = getSafeRelativePath(searchParams?.get("returnTo") ?? null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -31,12 +37,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (status === "authenticated" && user) {
-      const returnTo = new URLSearchParams(window.location.search).get(
-        "returnTo",
-      );
       router.replace(getPostLoginPath(user.role, returnTo));
     }
-  }, [router, status, user]);
+  }, [returnTo, router, status, user]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,22 +71,12 @@ export default function LoginPage() {
     };
 
     try {
-      const tokenResponse = await apiClient.post<TokenResponse>(
+      await apiClient.post<UserResponse>(
         AUTH_ENDPOINTS.login,
         requestBody,
       );
 
-      if (!tokenResponse?.access_token) {
-        throw new Error("The backend did not return an access token.");
-      }
-      if (tokenResponse.token_type.toLowerCase() !== "bearer") {
-        throw new Error("The backend returned an unsupported token type.");
-      }
-
-      const signedInUser = await signIn(tokenResponse.access_token);
-      const returnTo = new URLSearchParams(window.location.search).get(
-        "returnTo",
-      );
+      const signedInUser = await signIn();
       router.replace(getPostLoginPath(signedInUser.role, returnTo));
     } catch (error) {
       setFormError(
@@ -114,7 +107,7 @@ export default function LoginPage() {
     <AuthPageShell
       eyebrow="Account sign in"
       title="Welcome back."
-      description="Sign in to continue to your NexCart account."
+      description="Sign in to continue to your Sarvify account."
     >
       <form className="grid gap-5" noValidate onSubmit={handleSubmit}>
         {sessionMessage && (
@@ -160,9 +153,9 @@ export default function LoginPage() {
         </Button>
 
         <p className="text-center text-sm text-muted">
-          New to NexCart?{" "}
+          New to Sarvify?{" "}
           <Link
-            href="/register"
+            href={getRegistrationPath(returnTo)}
             className="font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             Create a customer account

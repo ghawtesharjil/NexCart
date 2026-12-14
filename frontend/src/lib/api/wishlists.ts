@@ -14,19 +14,19 @@ function requireResponse<T>(response: T | undefined): T {
 }
 
 export function getWishlists(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<WishlistSummary[]> {
   return apiClient
     .get<WishlistSummary[]>(WISHLIST_ENDPOINTS.lists, {
-      accessToken,
+      sessionActive,
       signal,
     })
     .then(requireResponse);
 }
 
 export function getWishlist(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
   page = 1,
   pageSize = 24,
@@ -39,22 +39,22 @@ export function getWishlist(
   return apiClient
     .get<WishlistDetail>(
       `${WISHLIST_ENDPOINTS.list(wishlistId)}?${query.toString()}`,
-      { accessToken, signal },
+      { sessionActive, signal },
     )
     .then(requireResponse);
 }
 
 export function createWishlist(
-  accessToken: string,
+  sessionActive: boolean,
   name: string,
 ): Promise<WishlistSummary> {
   return apiClient
-    .post<WishlistSummary>(WISHLIST_ENDPOINTS.lists, { name }, { accessToken })
+    .post<WishlistSummary>(WISHLIST_ENDPOINTS.lists, { name }, { sessionActive })
     .then(requireResponse);
 }
 
 export function renameWishlist(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
   name: string,
 ): Promise<WishlistSummary> {
@@ -62,22 +62,22 @@ export function renameWishlist(
     .patch<WishlistSummary>(
       WISHLIST_ENDPOINTS.list(wishlistId),
       { name },
-      { accessToken },
+      { sessionActive },
     )
     .then(requireResponse);
 }
 
 export async function deleteWishlist(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
 ): Promise<void> {
   await apiClient.delete<void>(WISHLIST_ENDPOINTS.list(wishlistId), {
-    accessToken,
+    sessionActive,
   });
 }
 
 export function addWishlistItem(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
   productId: number,
 ): Promise<WishlistDetail> {
@@ -85,24 +85,24 @@ export function addWishlistItem(
     .post<WishlistDetail>(
       WISHLIST_ENDPOINTS.items(wishlistId),
       { product_id: productId },
-      { accessToken },
+      { sessionActive },
     )
     .then(requireResponse);
 }
 
 export async function removeWishlistItem(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
   productId: number,
 ): Promise<void> {
   await apiClient.delete<void>(
     WISHLIST_ENDPOINTS.item(wishlistId, productId),
-    { accessToken },
+    { sessionActive },
   );
 }
 
 export function moveWishlistItem(
-  accessToken: string,
+  sessionActive: boolean,
   wishlistId: number,
   productId: number,
   targetWishlistId: number,
@@ -111,13 +111,13 @@ export function moveWishlistItem(
     .post<WishlistDetail>(
       WISHLIST_ENDPOINTS.moveItem(wishlistId, productId),
       { target_wishlist_id: targetWishlistId },
-      { accessToken },
+      { sessionActive },
     )
     .then(requireResponse);
 }
 
 export function mergeGuestWishlist(
-  accessToken: string,
+  sessionActive: boolean,
   productIds: number[],
   signal?: AbortSignal,
 ): Promise<WishlistMergeResponse> {
@@ -125,7 +125,7 @@ export function mergeGuestWishlist(
     .post<WishlistMergeResponse>(
       WISHLIST_ENDPOINTS.mergeGuest,
       { product_ids: productIds },
-      { accessToken, signal },
+      { sessionActive, signal },
     )
     .then(requireResponse);
 }

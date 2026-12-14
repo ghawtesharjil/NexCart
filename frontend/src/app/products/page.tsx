@@ -6,9 +6,9 @@ import { ProductCatalog } from "@/components/products/product-catalog";
 import { parseProductCatalogUrlState } from "@/lib/product-catalog-state";
 
 export const metadata: Metadata = {
-  title: "Shop Products | NexCart",
+  title: "Shop Products | Sarvify",
   description:
-    "Search and browse current products from active, approved NexCart sellers.",
+    "Search and browse current products from active, approved Sarvify sellers.",
 };
 
 interface ProductsPageProps {

@@ -79,7 +79,7 @@ function isVendorOrder(value: unknown): value is VendorOrderResponse {
 }
 
 export async function createOrder(
-  accessToken: string,
+  sessionActive: boolean,
   order: OrderCreate,
 ): Promise<OrderResponse> {
   const controller = new AbortController();
@@ -91,7 +91,7 @@ export async function createOrder(
   try {
     return requireOrderResponse(
       await apiClient.post<OrderResponse>(ORDER_ENDPOINTS.create, order, {
-        accessToken,
+        sessionActive,
         signal: controller.signal,
       }),
     );
@@ -101,11 +101,11 @@ export async function createOrder(
 }
 
 export async function getMyOrders(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<OrderResponse[]> {
   const orders = await apiClient.get<OrderResponse[]>(ORDER_ENDPOINTS.mine, {
-    accessToken,
+    sessionActive,
     signal,
   });
 
@@ -117,11 +117,11 @@ export async function getMyOrders(
 }
 
 export async function getVendorOrders(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<VendorOrderResponse[]> {
   const orders = await apiClient.get<unknown>(ORDER_ENDPOINTS.vendorMy, {
-    accessToken,
+    sessionActive,
     signal,
   });
   if (!Array.isArray(orders) || !orders.every(isVendorOrder)) {
@@ -131,7 +131,7 @@ export async function getVendorOrders(
 }
 
 export async function getOrderById(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
   signal?: AbortSignal,
 ): Promise<OrderResponse> {
@@ -140,14 +140,14 @@ export async function getOrderById(
   }
   return requireOrderResponse(
     await apiClient.get<OrderResponse>(ORDER_ENDPOINTS.byId(orderId), {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );
 }
 
 export async function getOrderTracking(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
   signal?: AbortSignal,
 ): Promise<OrderTracking> {
@@ -156,7 +156,7 @@ export async function getOrderTracking(
   }
   const tracking = await apiClient.get<OrderTracking>(
     `${ORDER_ENDPOINTS.byId(orderId)}/tracking`,
-    { accessToken, signal },
+    { sessionActive, signal },
   );
   if (!tracking || !Array.isArray(tracking.events)) {
     throw new Error("The tracking service did not return order history.");
@@ -165,7 +165,7 @@ export async function getOrderTracking(
 }
 
 export async function cancelOrder(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
 ): Promise<OrderResponse> {
   if (!Number.isSafeInteger(orderId) || orderId < 1) {
@@ -176,7 +176,7 @@ export async function cancelOrder(
     await apiClient.post<OrderResponse>(
       ORDER_ENDPOINTS.cancel(orderId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }

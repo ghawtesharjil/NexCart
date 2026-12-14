@@ -3,13 +3,13 @@ import unittest
 from uuid import uuid4
 
 import jwt
-from fastapi import HTTPException
-from fastapi.security import HTTPAuthorizationCredentials
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import security
+from app.core.security import ACCESS_TOKEN_COOKIE_NAME
 from app.core.dependencies import (
     get_approved_vendor,
     get_current_user,
@@ -60,6 +60,30 @@ class AuthVendorRegressionTests(unittest.TestCase):
         self.session.refresh(user)
         return user
 
+    @staticmethod
+    def request_with_auth_cookie(token: str | None = None) -> Request:
+        headers = []
+        if token is not None:
+            headers.append(
+                (
+                    b"cookie",
+                    f"{ACCESS_TOKEN_COOKIE_NAME}={token}".encode("ascii"),
+                )
+            )
+        return Request(
+            {
+                "type": "http",
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/auth/me",
+                "query_string": b"",
+                "headers": headers,
+                "server": ("testserver", 80),
+                "client": ("127.0.0.1", 1),
+            }
+        )
+
     def test_customer_and_vendor_registration_login_and_me(self):
         customer = auth_routes.register_user(
             UserRegister(
@@ -90,33 +114,42 @@ class AuthVendorRegressionTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             get_product_manager(vendor)
 
-        token = auth_routes.login_user(
+        login_response = Response()
+        profile_from_login = auth_routes.login_user(
             UserLogin(email=customer.email, password="customer-password"),
+            login_response,
+            self.request_with_auth_cookie(),
             self.session,
         )
-        credentials = HTTPAuthorizationCredentials(
-            scheme="Bearer",
-            credentials=token["access_token"],
+        auth_cookie = next(
+            value.decode("latin1").split(";", 1)[0].split("=", 1)[1]
+            for key, value in login_response.raw_headers
+            if key.lower() == b"set-cookie"
+            and value.startswith(f"{ACCESS_TOKEN_COOKIE_NAME}=".encode("ascii"))
         )
-        authenticated_user = get_current_user(credentials, self.session)
+        authenticated_user = get_current_user(
+            self.request_with_auth_cookie(auth_cookie),
+            self.session,
+        )
         profile = auth_routes.get_my_profile(authenticated_user)
+        self.assertEqual(profile_from_login.id, customer.id)
         self.assertEqual(profile.id, customer.id)
         self.assertEqual(
-            security.decode_access_token(token["access_token"])["sub"],
+            security.decode_access_token(auth_cookie)["sub"],
             str(customer.id),
         )
 
-        admin_token = auth_routes.login_user(
+        admin_login_response = Response()
+        admin_profile = auth_routes.login_user(
             UserLogin(
                 email=self.admin.email,
                 password="correct horse battery",
             ),
+            admin_login_response,
+            self.request_with_auth_cookie(),
             self.session,
         )
-        self.assertEqual(
-            security.decode_access_token(admin_token["access_token"])["role"],
-            "admin",
-        )
+        self.assertEqual(admin_profile.role, "admin")
 
     def test_duplicate_registration_invalid_login_and_role_escalation_fail(self):
         auth_routes.register_user(
@@ -144,6 +177,8 @@ class AuthVendorRegressionTests(unittest.TestCase):
                     email="duplicate@example.com",
                     password="wrong-password",
                 ),
+                Response(),
+                self.request_with_auth_cookie(),
                 self.session,
             )
         self.assertEqual(invalid_login.exception.status_code, 401)
@@ -168,10 +203,7 @@ class AuthVendorRegressionTests(unittest.TestCase):
         )
         with self.assertRaises(HTTPException) as expired:
             get_current_user(
-                HTTPAuthorizationCredentials(
-                    scheme="Bearer",
-                    credentials=expired_token,
-                ),
+                self.request_with_auth_cookie(expired_token),
                 self.session,
             )
         self.assertEqual(expired.exception.status_code, 401)
@@ -180,10 +212,7 @@ class AuthVendorRegressionTests(unittest.TestCase):
         token = security.create_access_token({"sub": str(inactive_user.id)})
         with self.assertRaises(HTTPException) as inactive:
             get_current_user(
-                HTTPAuthorizationCredentials(
-                    scheme="Bearer",
-                    credentials=token,
-                ),
+                self.request_with_auth_cookie(token),
                 self.session,
             )
         self.assertEqual(inactive.exception.status_code, 403)

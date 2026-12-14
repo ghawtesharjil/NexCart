@@ -14,13 +14,13 @@ function requireCoupon(value: Coupon | undefined): Coupon {
 }
 
 export async function validateCoupon(
-  accessToken: string,
+  sessionActive: boolean,
   code: string,
 ): Promise<CouponValidation> {
   const result = await apiClient.post<CouponValidation>(
     COUPON_ENDPOINTS.validate,
     { code },
-    { accessToken },
+    { sessionActive },
   );
   if (!result || typeof result !== "object") {
     throw new Error("The coupon service did not return validation details.");
@@ -29,12 +29,12 @@ export async function validateCoupon(
 }
 
 export async function getAdminCoupons(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<Coupon[]> {
   const coupons = await apiClient.get<Coupon[]>(
     COUPON_ENDPOINTS.admin,
-    { accessToken, signal },
+    { sessionActive, signal },
   );
   if (!Array.isArray(coupons)) {
     throw new Error("The coupon service did not return a coupon list.");
@@ -43,20 +43,20 @@ export async function getAdminCoupons(
 }
 
 export async function createAdminCoupon(
-  accessToken: string,
+  sessionActive: boolean,
   coupon: CouponInput,
 ): Promise<Coupon> {
   return requireCoupon(
     await apiClient.post<Coupon>(
       COUPON_ENDPOINTS.admin,
       coupon,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function updateAdminCoupon(
-  accessToken: string,
+  sessionActive: boolean,
   couponId: number,
   coupon: CouponInput,
 ): Promise<Coupon> {
@@ -64,13 +64,13 @@ export async function updateAdminCoupon(
     await apiClient.put<Coupon>(
       COUPON_ENDPOINTS.byId(couponId),
       coupon,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function setAdminCouponActive(
-  accessToken: string,
+  sessionActive: boolean,
   couponId: number,
   isActive: boolean,
 ): Promise<Coupon> {
@@ -78,7 +78,7 @@ export async function setAdminCouponActive(
     await apiClient.patch<Coupon>(
       COUPON_ENDPOINTS.active(couponId),
       { is_active: isActive },
-      { accessToken },
+      { sessionActive },
     ),
   );
 }

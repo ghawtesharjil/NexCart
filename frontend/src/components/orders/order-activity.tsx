@@ -38,7 +38,7 @@ function statusLabel(status: string): string {
 }
 
 export function OrderActivity({ order }: { order: OrderResponse }) {
-  const { accessToken, signOut, user } = useAuth();
+  const { sessionActive, signOut, user } = useAuth();
   const [resource, setResource] = useState<{
     requestKey: string;
     data: ActivityData | null;
@@ -67,15 +67,15 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
   }, []);
 
   useEffect(() => {
-    if (!accessToken || customerId === null) {
+    if (!sessionActive || customerId === null) {
       return;
     }
 
     const controller = new AbortController();
     let active = true;
     void Promise.all([
-      getOrderTracking(accessToken, order.id, controller.signal),
-      getMyReturnRequests(accessToken, controller.signal),
+      getOrderTracking(sessionActive, order.id, controller.signal),
+      getMyReturnRequests(sessionActive, controller.signal),
     ])
       .then(([tracking, allReturns]) => {
         if (active) {
@@ -113,7 +113,7 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
       controller.abort();
     };
   }, [
-    accessToken,
+    sessionActive,
     customerId,
     order.id,
     reloadVersion,
@@ -123,7 +123,7 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
 
   async function submitReturn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accessToken || customerId === null) {
+    if (!sessionActive || customerId === null) {
       setActionError("An active customer session is required.");
       return;
     }
@@ -135,7 +135,7 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
     setActionPending(true);
     setActionError(null);
     try {
-      const request = await createReturnRequest(accessToken, {
+      const request = await createReturnRequest(sessionActive, {
         order_id: order.id,
         reason,
         details: details.trim(),

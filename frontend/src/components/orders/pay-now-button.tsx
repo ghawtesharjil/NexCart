@@ -90,7 +90,7 @@ export function PayNowButton({
   onRefreshOrder,
   order,
 }: PayNowButtonProps) {
-  const { accessToken, signOut, status, user } = useAuth();
+  const { sessionActive, signOut, status, user } = useAuth();
   const [scriptReady, setScriptReady] = useState(false);
   const [scriptFailed, setScriptFailed] = useState(false);
   const [flowState, setFlowState] = useState<PaymentFlowState>("idle");
@@ -104,7 +104,7 @@ export function PayNowButton({
     user?.role === "customer" &&
     user.is_active &&
     user.id === order.user_id &&
-    accessToken !== null;
+    sessionActive !== null;
 
   if (
     !isAuthorizedCustomer ||
@@ -117,7 +117,7 @@ export function PayNowButton({
   async function refreshOrderStatus() {
     setFlowState("refreshing");
     setErrorMessage(null);
-    setStatusMessage("Checking the latest payment status from NexCart…");
+    setStatusMessage("Checking the latest payment status from Sarvify…");
 
     try {
       const latestOrder = await onRefreshOrder();
@@ -168,15 +168,15 @@ export function PayNowButton({
     setStatusMessage(null);
 
     try {
-      if (!accessToken) {
+      if (!sessionActive) {
         throw new Error("Your customer session is no longer available.");
       }
 
-      const result = await verifyPayment(accessToken, payload);
+      const result = await verifyPayment(sessionActive, payload);
       if (result.payment_status !== "paid") {
         setFlowState("needs-refresh");
         setErrorMessage(
-          "NexCart did not confirm this payment as paid. Refresh the order status before attempting another payment.",
+          "Sarvify did not confirm this payment as paid. Refresh the order status before attempting another payment.",
         );
         return;
       }
@@ -229,7 +229,7 @@ export function PayNowButton({
       status !== "authenticated" ||
       user?.role !== "customer" ||
       user.id !== order.user_id ||
-      !accessToken
+      !sessionActive
     ) {
       setErrorMessage("Sign in with the customer account that owns this order.");
       return;
@@ -242,7 +242,7 @@ export function PayNowButton({
     setFlowState("creating-order");
 
     try {
-      const paymentOrder = await createPaymentOrder(accessToken, order.id);
+      const paymentOrder = await createPaymentOrder(sessionActive, order.id);
       let latestOrder: OrderResponse;
       try {
         latestOrder = await onRefreshOrder();
@@ -267,7 +267,7 @@ export function PayNowButton({
 
       if (latestOrder.payment_status === "paid") {
         setFlowState("confirmed");
-        setStatusMessage("Payment was confirmed by NexCart.");
+        setStatusMessage("Payment was confirmed by Sarvify.");
         onPaymentConfirmed();
         requestInFlight.current = false;
         return;
@@ -297,7 +297,7 @@ export function PayNowButton({
 
       const checkout = new Razorpay({
         key: paymentOrder.razorpay_key_id,
-        name: "NexCart",
+        name: "Sarvify",
         description: `Order #${order.id}`,
         amount: paymentOrder.amount,
         currency: paymentOrder.currency,

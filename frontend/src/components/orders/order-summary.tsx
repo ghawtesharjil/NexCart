@@ -103,6 +103,41 @@ export function OrderSummary({
         </ul>
       </div>
 
+      <dl className="grid gap-3 border-t border-border pt-5">
+        {order.subtotal_amount !== null ? (
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-sm text-muted">Merchandise subtotal</dt>
+            <dd className="font-medium text-foreground">
+              {formatCartAmount(order.subtotal_amount)}
+            </dd>
+          </div>
+        ) : null}
+        {order.discount_amount !== null &&
+        Number(order.discount_amount) > 0 ? (
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-sm text-muted">
+              Coupon discount{order.coupon_code ? ` (${order.coupon_code})` : ""}
+            </dt>
+            <dd className="font-medium text-brand">
+              −{formatCartAmount(order.discount_amount)}
+            </dd>
+          </div>
+        ) : null}
+        {order.delivery_fee !== null ? (
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-sm text-muted">Delivery</dt>
+            <dd className="font-medium text-foreground">
+              {Number(order.delivery_fee) === 0
+                ? "Free"
+                : formatCartAmount(order.delivery_fee)}
+            </dd>
+          </div>
+        ) : null}
+        <p className="text-xs leading-5 text-muted">
+          All prices are inclusive of applicable taxes.
+        </p>
+      </dl>
+
       {children}
     </Card>
   );

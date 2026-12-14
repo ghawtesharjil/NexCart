@@ -8,12 +8,12 @@ import type { ProductResponse } from "@/types/product";
 
 export function ProductCard({ product }: { product: ProductResponse }) {
   return (
-    <Card className="group/card flex h-full flex-col overflow-hidden rounded-3xl transition-all duration-300 ease-out hover:-translate-y-1 hover:border-brand/25 hover:shadow-[0_22px_48px_-28px_rgba(25,38,30,0.42)]">
+    <Card className="group/card flex h-full flex-col overflow-hidden rounded-3xl border-border/80 bg-surface-raised shadow-[0_12px_30px_-24px_rgba(21,27,61,0.38)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_24px_48px_-28px_rgba(21,27,61,0.42)]">
       <div className="relative">
         <Link
           href={`/products/${product.id}`}
           aria-label={`View ${product.name} details`}
-          className="group/image block overflow-hidden rounded-t-3xl bg-soft focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand"
+          className="group/image block overflow-hidden rounded-t-3xl bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand"
         >
           <ProductImage
             alt={product.name}
@@ -31,7 +31,7 @@ export function ProductCard({ product }: { product: ProductResponse }) {
       </div>
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
-        <p className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-brand sm:text-xs">
+        <p className="inline-flex w-fit max-w-full rounded-full bg-brand-soft px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-brand sm:text-xs">
           {product.category}
         </p>
         <Link
@@ -42,22 +42,23 @@ export function ProductCard({ product }: { product: ProductResponse }) {
             {product.name}
           </h3>
         </Link>
-        {product.description?.trim() ? (
-          <p className="mt-2 hidden line-clamp-2 text-sm leading-6 text-muted sm:block">
-            {product.description}
-          </p>
-        ) : null}
         <div className="mt-auto pt-4">
-          <p className="text-xl font-semibold tabular-nums tracking-tight text-foreground">
+          <p className="text-xl font-bold tabular-nums tracking-tight text-brand-ink">
             {formatProductPrice(product.price)}
           </p>
           <p
-            className={`mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+            className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
               product.stock > 0
-                ? "bg-success-soft text-emerald-800"
+                ? "bg-brand-soft text-brand-dark"
                 : "bg-soft text-muted"
             }`}
           >
+            <span
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${
+                product.stock > 0 ? "bg-brand" : "bg-muted"
+              }`}
+            />
             {product.stock > 0
               ? "In stock"
               : "Out of stock"}

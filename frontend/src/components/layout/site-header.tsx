@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
 import { useOrderSession } from "@/components/orders/order-session-provider";
 import { useNotifications } from "@/components/notifications/notification-provider";
 import { ProductSearchBox } from "@/components/products/product-search-box";
+import {
+  getLoginPath,
+  getRegistrationPath,
+} from "@/lib/auth/redirects";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 
@@ -37,6 +41,12 @@ const guestNavigation = [
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const query = searchParams?.toString();
+  const returnTo = pathname
+    ? `${pathname}${query ? `?${query}` : ""}`
+    : null;
   const { signOut, status, user } = useAuth();
   const { itemCount, status: cartStatus } = useCart();
   const { clearRecentOrder } = useOrderSession();
@@ -164,7 +174,7 @@ export function SiteHeader() {
     return (
       <>
         <Link
-          href="/login"
+          href={getLoginPath(returnTo)}
           onClick={() => setMenuOpen(false)}
           className={
             mobile
@@ -175,7 +185,7 @@ export function SiteHeader() {
           Login
         </Link>
         <Link
-          href="/register"
+          href={getRegistrationPath(returnTo)}
           onClick={() => setMenuOpen(false)}
           className={
             mobile
@@ -191,23 +201,18 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/90 shadow-[0_12px_32px_-28px_rgba(25,38,30,0.55)] backdrop-blur-xl">
-      <div className="border-b border-white/10 bg-[#17362a] text-white">
+      <div className="border-b border-white/10 bg-brand-ink text-white">
         <Container className="flex min-h-9 items-center justify-center text-center text-xs font-medium text-white/85">
-          <p>Discover independent sellers on NexCart.</p>
+          <p>Discover independent sellers on Sarvify.</p>
         </Container>
       </div>
       <Container className="flex min-h-[76px] flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3">
         <Link
           href="/"
+          aria-label="Sarvify home"
           className="inline-flex shrink-0 items-center rounded-lg"
         >
-          <Image
-            src="/nexcart-logo.jpg"
-            alt="Nextcart Logo"
-            width={875}
-            height={260}
-            className="h-8 w-auto object-contain sm:h-10"
-          />
+          <BrandLogo />
         </Link>
 
         <ProductSearchBox className="order-3 w-full lg:order-0 lg:min-w-0 lg:max-w-md lg:flex-1" />

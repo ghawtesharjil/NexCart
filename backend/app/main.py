@@ -17,11 +17,13 @@ from app.routes import coupons
 from app.routes import returns
 from app.routes import notifications
 from app.routes import chat
+from app.routes import health
 
 
 from app.database import Base, engine
 from app import models
 from app.core.cors import configure_cors
+from app.core.csrf import CSRFMiddleware
 
 
 @asynccontextmanager
@@ -54,6 +56,7 @@ Base.metadata.create_all(
             models.ChatSession.__tablename__,
             models.ChatMessage.__tablename__,
             models.ChatRateLimit.__tablename__,
+            models.RazorpayWebhookEvent.__tablename__,
         }
     ],
 )
@@ -65,6 +68,7 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.add_middleware(CSRFMiddleware)
 
 #Register product routes
 app.include_router(products.router)
@@ -82,6 +86,7 @@ app.include_router(coupons.router)
 app.include_router(returns.router)
 app.include_router(notifications.router)
 app.include_router(chat.router)
+app.include_router(health.router)
 
 # Root endpoint
 @app.get("/")
@@ -91,12 +96,5 @@ def home():
         "status": "Running successfully"
     }
 
-# Health check endpoint
-@app.get("/health")
-def health_check():
-    return {
-        "status": "Healthy"
-    }
-
 # Wrap the complete application so CORS headers are also present on unhandled errors.
-app = configure_cors(app)
+app = configure_cors(app, allow_credentials=True)

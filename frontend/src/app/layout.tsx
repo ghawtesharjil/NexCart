@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { DM_Serif_Display, Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { CartProvider } from "@/components/cart/cart-provider";
@@ -33,12 +34,17 @@ const dmSerifDisplay = DM_Serif_Display({
 });
 
 export const metadata: Metadata = {
-  title: "NexCart | Discover your next favourite",
+  title: "Sarvify | Discover your next favourite",
   description:
-    "Discover products from independent sellers on NexCart, a marketplace made for thoughtful shopping.",
+    "Discover products from independent sellers on Sarvify, a marketplace made for thoughtful shopping.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export const instant = false;
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Request-time rendering lets Next attach the proxy's CSP nonce to framework scripts.
+  await headers();
+
   return (
     <html
       lang="en"

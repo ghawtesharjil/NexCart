@@ -28,13 +28,13 @@ export interface ChatHistoryResponse {
 }
 
 export async function sendChatMessage(
-  accessToken: string,
+  sessionActive: boolean,
   request: ChatRequest,
 ): Promise<ChatResponse> {
   const response = await apiClient.post<ChatResponse>(
     CHAT_ENDPOINTS.send,
     request,
-    { accessToken },
+    { sessionActive },
   );
   if (
     !response ||
@@ -49,13 +49,13 @@ export async function sendChatMessage(
 }
 
 export async function getChatHistory(
-  accessToken: string,
+  sessionActive: boolean,
   sessionId: string,
   signal?: AbortSignal,
 ): Promise<ChatHistoryResponse> {
   const response = await apiClient.get<ChatHistoryResponse>(
     CHAT_ENDPOINTS.history(sessionId),
-    { accessToken, signal },
+    { sessionActive, signal },
   );
   if (!response) {
     throw new Error("The chat service returned an empty history response.");

@@ -4,8 +4,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from fastapi import HTTPException, UploadFile
-from fastapi.security import HTTPAuthorizationCredentials
+from fastapi import HTTPException, Request, UploadFile
 from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -17,6 +16,7 @@ from app.core.dependencies import (
     get_current_vendor,
     require_roles,
 )
+from app.core.security import ACCESS_TOKEN_COOKIE_NAME
 from app.core.product_image_storage import StoredProductImage
 from app.database import Base
 from app.models import Product, User
@@ -111,15 +111,29 @@ class ProductImageRouteAuthorizationTests(unittest.TestCase):
         return product
 
     def authorized_vendor(self, user_id: int) -> User:
-        credentials = HTTPAuthorizationCredentials(
-            scheme="Bearer",
-            credentials="test-token",
+        request = Request(
+            {
+                "type": "http",
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/products/my",
+                "query_string": b"",
+                "headers": [
+                    (
+                        b"cookie",
+                        f"{ACCESS_TOKEN_COOKIE_NAME}=test-token".encode("ascii"),
+                    )
+                ],
+                "server": ("testserver", 80),
+                "client": ("127.0.0.1", 1),
+            }
         )
         with patch(
             "app.core.dependencies.decode_access_token",
             return_value={"sub": str(user_id)},
         ):
-            user = get_current_user(credentials, self.session)
+            user = get_current_user(request, self.session)
 
         role_checked_user = require_roles("vendor")(user)
         vendor = get_current_vendor(role_checked_user)

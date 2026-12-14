@@ -8,7 +8,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
-import { getRoleHome } from "@/lib/auth/redirects";
+import { getLoginPath, getRoleHome } from "@/lib/auth/redirects";
 import type { UserRole } from "@/types/auth";
 
 interface RoleGuardProps {
@@ -33,7 +33,7 @@ export function RoleGuard({
         window.location.search,
         window.location.hash,
       ].join("");
-      router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      router.replace(getLoginPath(returnTo));
       return;
     }
 
@@ -80,7 +80,7 @@ export function RoleGuard({
           }
         />
         <Link
-          href="/login"
+          href={getLoginPath(pathname)}
           className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           Return to sign in
@@ -108,7 +108,7 @@ export function RoleGuard({
           }
         />
         <Link
-          href="/login"
+          href={getLoginPath(pathname)}
           className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           Go to sign in

@@ -118,20 +118,145 @@ no order or return rows were updated or deleted. The existing
 `backend/migrations/2026_12_08_add_customer_wishlists.sql` migration was later
 applied to `marketnest_db` after confirming both wishlist tables were absent
 and their referenced tables existed. It created only the wishlist schema; no
-existing wishlist data was present to modify. The Phase 6 `coupon_redemptions.status`
-column and `ck_orders_subtotal_discount_nonnegative` constraint remain absent.
-Do not infer the full Phase 6 migration is applied from table names or blindly
-rerun it: `CREATE TABLE IF NOT EXISTS` does not repair columns on pre-existing
-tables. For another environment, confirm its identity, take the
-operator-approved backup, and review the migration before applying it.
+existing wishlist data was present to modify. The Phase 6
+`coupon_redemptions.status` column and
+`ck_orders_subtotal_discount_nonnegative` constraint were absent in the
+audited `marketnest_db` inspection. Do not infer the full Phase 6 migration is
+applied from table names or blindly rerun it: `CREATE TABLE IF NOT EXISTS` does
+not repair columns on pre-existing tables.
+
+The narrowly scoped
+`backend/migrations/2026_12_14_repair_phase6_coupon_schema.sql` repairs only
+`public.coupon_redemptions.status` and
+the directly related `public.coupon_redemptions.ck_coupon_redemptions_status`
+and `public.orders.ck_orders_subtotal_discount_nonnegative` constraints. It takes an
+`ACCESS EXCLUSIVE` lock on those two tables, so schedule a maintenance window.
+It does not update or delete existing rows. If `status` is absent while
+redemption rows exist, or existing order accounting values violate the check,
+the migration fails closed; do not infer historical redemption statuses or
+edit order values to force it through. Resolve those cases with an
+operator-reviewed, evidence-based data plan first. Apply only after confirming
+the target database identity, taking and verifying a backup, and reviewing the
+SQL on a restored staging copy.
+
+For each target environment, supply connection strings through secure
+environment variables; never print them or commit them. Example backup and
+read-only preflight:
+
+```powershell
+pg_dump --format=custom --file "$env:BACKUP_FILE" "$env:MIGRATION_DATABASE_URL"
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --command "SELECT to_regclass('public.orders') AS orders, to_regclass('public.coupon_redemptions') AS coupon_redemptions; SELECT COUNT(*) AS redemption_rows FROM public.coupon_redemptions; SELECT COUNT(*) AS invalid_order_rows FROM public.orders WHERE subtotal_amount IS NULL OR discount_amount IS NULL OR subtotal_amount < 0 OR discount_amount < 0 OR discount_amount > subtotal_amount;"
+```
+
+Set `BACKUP_FILE` to an approved secure backup destination and verify that
+the backup can be restored before proceeding. Have the database operator
+review the preflight results and migration, then apply it transactionally:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_14_repair_phase6_coupon_schema.sql"
+```
+
+Verify the resulting column and both validated constraints:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --command "SELECT column_name, data_type, character_maximum_length, is_nullable, column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='coupon_redemptions' AND column_name='status'; SELECT conname, pg_get_constraintdef(oid), convalidated FROM pg_constraint WHERE (conrelid='public.coupon_redemptions'::regclass AND conname='ck_coupon_redemptions_status') OR (conrelid='public.orders'::regclass AND conname='ck_orders_subtotal_discount_nonnegative');"
+```
+
+Coupon workflow integration tests require `POSTGRES_TEST_DATABASE_URL` to
+point to a dedicated PostgreSQL test database with this repair applied. They
+use a transaction and roll back test rows; they must not be pointed at
+production. From `backend/`, run
+`.\venv\Scripts\python.exe -m pytest -q tests\test_coupon_postgres_integration.py`.
+There is intentionally no rollback migration: dropping the new status column
+or check would discard useful state or weaken data integrity.
 
 Coupon limits reserve a quota slot when an order is created, mark it redeemed
-only after captured payment is verified, and release it when a pending order
-can safely be cancelled before a Razorpay order is created. Orders with a
-provider payment order keep the reservation while payment may still complete;
-there is no automatic expiry or payment webhook. Return requests preserve
-rejected history and allow another request while the order remains within its
-eligibility window.
+only after a captured payment is verified, and release it when an unpaid order
+is cancelled or expires. Razorpay payment state is reconciled through a
+signature-verified webhook and a bounded stale-order reconciliation job.
+
+### UAT-05 Razorpay webhook and unpaid-order reconciliation
+
+Apply the webhook receipt migration to the configured PostgreSQL database:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_14_add_razorpay_webhook_events.sql"
+```
+
+Verify the receipt table before enabling the Dashboard webhook:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --command "SELECT to_regclass('public.razorpay_webhook_events') AS razorpay_webhook_events;"
+```
+
+Configure these backend environment variables without committing secrets:
+
+- `RAZORPAY_WEBHOOK_SECRET`: the webhook secret configured in the Razorpay
+  Dashboard; it is separate from `RAZORPAY_KEY_SECRET`.
+- `RAZORPAY_UNPAID_ORDER_TTL_MINUTES`: local unpaid-order TTL (default `60`).
+- `RAZORPAY_RECONCILIATION_BATCH_SIZE`: maximum orders checked in one run
+  (default `100`).
+
+In the Razorpay Dashboard, register the deployed API URL
+`https://<api-domain>/payments/webhooks/razorpay`, set the same webhook secret,
+and subscribe to `payment.captured`, `payment.failed`, and `order.paid`.
+`payment.failed` reports a payment attempt, not a terminal order failure, so it
+does not release reservations immediately.
+
+### UAT-06 Delivery and tax-inclusive pricing
+
+Merchandise prices include applicable taxes. Delivery is ₹49 when the
+merchandise subtotal before coupons is below ₹499 and free at ₹499 or above.
+Coupons apply to merchandise only; minimums and discount caps use the
+pre-discount merchandise subtotal. The backend persists the delivery fee and
+payable total, which is also the amount sent to Razorpay.
+
+Before deploying the backend, apply the additive order-column migration:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_15_add_order_delivery_fee.sql"
+```
+
+Verify the new column and its legacy-safe default:
+
+```powershell
+psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --command "SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='orders' AND column_name='delivery_fee';"
+```
+
+Run the bounded reconciliation command on a scheduler (for example, every five
+minutes) from `backend/`, using the application's database and Razorpay
+credentials:
+
+```powershell
+.\venv\Scripts\python.exe -m app.scripts.reconcile_razorpay_orders
+```
+
+The job checks provider order and payment status before expiring stale orders.
+Captured payments missed by the browser callback are marked paid and coupon
+reservations are redeemed. Orders with no captured payment and no active or
+authorized attempt are locally expired; stock and any reserved coupon are
+released in the same row-locked transaction. Razorpay Orders remain payable
+after local expiry because the Orders API does not provide an order-cancel or
+expiry operation. A later captured payment is recorded as paid on the cancelled
+order, flagged in `public.razorpay_webhook_events.manual_review_required`, and
+logged for manual refund/review; stock is not decremented or restored again.
+Provider lookup failures retain reservations and make the CLI exit non-zero.
+Review flagged receipts with:
+
+```sql
+SELECT event_id, event_type, razorpay_order_id, payment_id, review_reason,
+       received_at
+FROM public.razorpay_webhook_events
+WHERE manual_review_required = TRUE
+ORDER BY received_at;
+```
+
+In production, set `APP_ENV=production` with the account's live
+`RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Local development continues to
+require Razorpay test credentials.
+
+Return requests preserve rejected history and allow another request while the
+order remains within its eligibility window.
 
 ## 5. Core Features
 

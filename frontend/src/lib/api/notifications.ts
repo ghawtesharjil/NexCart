@@ -12,7 +12,7 @@ function requireNotification(
 }
 
 export async function getMyNotifications(
-  accessToken: string,
+  sessionActive: boolean,
   options: { limit?: number; beforeId?: number; signal?: AbortSignal } = {},
 ): Promise<NotificationList> {
   const { limit = 20, beforeId, signal } = options;
@@ -22,7 +22,7 @@ export async function getMyNotifications(
   }
   const result = await apiClient.get<NotificationList>(
     `${NOTIFICATION_ENDPOINTS.mine}?${query.toString()}`,
-    { accessToken, signal },
+    { sessionActive, signal },
   );
   if (!result || !Array.isArray(result.items)) {
     throw new Error("The notification service did not return a notification list.");
@@ -31,24 +31,24 @@ export async function getMyNotifications(
 }
 
 export async function markNotificationRead(
-  accessToken: string,
+  sessionActive: boolean,
   notificationId: number,
 ): Promise<CustomerNotification> {
   return requireNotification(
     await apiClient.patch<CustomerNotification>(
       NOTIFICATION_ENDPOINTS.markRead(notificationId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function markAllNotificationsRead(
-  accessToken: string,
+  sessionActive: boolean,
 ): Promise<void> {
   await apiClient.post<void>(
     NOTIFICATION_ENDPOINTS.markAllRead,
     undefined,
-    { accessToken },
+    { sessionActive },
   );
 }

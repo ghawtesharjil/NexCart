@@ -27,7 +27,7 @@ function messageFor(error: unknown): string {
 }
 
 export function ReturnsCenter() {
-  const { accessToken, signOut, user } = useAuth();
+  const { sessionActive, signOut, user } = useAuth();
   const [resource, setResource] = useState<{
     requestKey: string;
     orders: OrderResponse[];
@@ -55,15 +55,15 @@ export function ReturnsCenter() {
   }, []);
 
   useEffect(() => {
-    if (!accessToken || customerId === null) {
+    if (!sessionActive || customerId === null) {
       return;
     }
 
     const controller = new AbortController();
     let active = true;
     void Promise.all([
-      getMyOrders(accessToken, controller.signal),
-      getMyReturnRequests(accessToken, controller.signal),
+      getMyOrders(sessionActive, controller.signal),
+      getMyReturnRequests(sessionActive, controller.signal),
     ])
       .then(([customerOrders, customerReturns]) => {
         if (active) {
@@ -97,7 +97,7 @@ export function ReturnsCenter() {
       active = false;
       controller.abort();
     };
-  }, [accessToken, customerId, reloadVersion, requestKey, signOut]);
+  }, [sessionActive, customerId, reloadVersion, requestKey, signOut]);
 
   if (status === "loading") {
     return <LoadingIndicator label="Loading your orders and return requests..." />;

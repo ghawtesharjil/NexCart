@@ -10,6 +10,7 @@ from app.core.coupon_service import (
 )
 from app.core.dependencies import get_current_admin, get_current_customer
 from app.database import get_db
+from app.core.pricing import delivery_fee_for_subtotal
 from app.models import Coupon, User
 from app.schemas import (
     CouponActiveUpdate,
@@ -45,11 +46,13 @@ def validate_coupon(
         coupon=coupon,
         subtotal=subtotal,
     )
+    delivery_fee = delivery_fee_for_subtotal(subtotal)
     return {
         "code": coupon.code,
         "subtotal_amount": subtotal,
         "discount_amount": discount,
-        "total_amount": subtotal - discount,
+        "delivery_fee": delivery_fee,
+        "total_amount": subtotal - discount + delivery_fee,
     }
 
 

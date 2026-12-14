@@ -1,6 +1,8 @@
 export const AUTH_ENDPOINTS = {
   register: "/auth/register",
   login: "/auth/login",
+  csrf: "/auth/csrf",
+  logout: "/auth/logout",
   me: "/auth/me",
 } as const;
 

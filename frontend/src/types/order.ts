@@ -39,6 +39,7 @@ export interface OrderResponse {
   total_amount: string;
   subtotal_amount: string | null;
   discount_amount: string | null;
+  delivery_fee: string | null;
   coupon_code: string | null;
   status: string;
   payment_status: string;

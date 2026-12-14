@@ -7,6 +7,7 @@ import { useCart } from "@/components/cart/cart-provider";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { getCartApiErrorMessage } from "@/lib/api/cart";
+import { getLoginPath } from "@/lib/auth/redirects";
 
 interface AddToCartButtonProps {
   productId: number;
@@ -38,7 +39,7 @@ export function AddToCartButton({
 
     if (auth.status === "unauthenticated") {
       const returnTo = `/products/${productId}`;
-      router.push(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      router.push(getLoginPath(returnTo));
       return;
     }
 
@@ -50,8 +51,8 @@ export function AddToCartButton({
       return;
     }
 
-    if (!auth.accessToken) {
-      router.push("/login");
+    if (!auth.sessionActive) {
+      router.push(getLoginPath(`/products/${productId}`));
       return;
     }
 
@@ -73,7 +74,7 @@ export function AddToCartButton({
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {
         const returnTo = `/products/${productId}`;
-        router.push(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+        router.push(getLoginPath(returnTo));
         return;
       }
 

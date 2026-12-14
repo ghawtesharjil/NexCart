@@ -17,39 +17,39 @@ function requireVendorProfile(
 }
 
 export async function getMyVendorProfile(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<VendorProfileResponse> {
   return requireVendorProfile(
     await apiClient.get<VendorProfileResponse>(VENDOR_ENDPOINTS.myProfile, {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );
 }
 
 export async function createVendorProfile(
-  accessToken: string,
+  sessionActive: boolean,
   profile: VendorProfileCreate,
 ): Promise<VendorProfileResponse> {
   return requireVendorProfile(
     await apiClient.post<VendorProfileResponse>(
       VENDOR_ENDPOINTS.profile,
       profile,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function updateVendorProfile(
-  accessToken: string,
+  sessionActive: boolean,
   profile: VendorProfileUpdate,
 ): Promise<VendorProfileResponse> {
   return requireVendorProfile(
     await apiClient.put<VendorProfileResponse>(
       VENDOR_ENDPOINTS.myProfile,
       profile,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }

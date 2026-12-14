@@ -1,13 +1,16 @@
 import unittest
 from decimal import Decimal
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.database import Base
+from app.core.dependencies import get_current_user
+from app.database import Base, get_db
 from app.models import Notification, PaymentRefund, Product, User
 from app.routes import cart as cart_routes
 from app.routes import orders as order_routes
@@ -125,7 +128,9 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             [order_routes.sync_product_knowledge],
         )
         self.assertEqual(checkout_tasks.tasks[0].args, (self.product.id,))
-        self.assertEqual(order.total_amount, Decimal("51.00"))
+        self.assertEqual(order.subtotal_amount, Decimal("51.00"))
+        self.assertEqual(order.delivery_fee, Decimal("49.00"))
+        self.assertEqual(order.total_amount, Decimal("100.00"))
         self.assertTrue(order.customer_can_cancel)
         self.session.refresh(self.product)
         self.assertEqual(self.product.stock, 1)
@@ -184,6 +189,55 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
         )
         self.session.refresh(self.product)
         self.assertEqual(self.product.stock, 3)
+
+    def test_delivery_is_free_at_threshold_and_razorpay_uses_persisted_total(self):
+        self.product.price = Decimal("499.00")
+        self.session.commit()
+        cart = cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        self.assertEqual(cart["total_amount"], Decimal("499.00"))
+        self.assertEqual(cart["delivery_fee"], Decimal("0.00"))
+        self.assertEqual(cart["estimated_total_amount"], Decimal("499.00"))
+
+        order = order_routes.create_order(
+            OrderCreate(shipping_address="1 Regression Road, Test City"),
+            self.session,
+            self.customer,
+        )
+        self.assertEqual(order.delivery_fee, Decimal("0.00"))
+        self.assertEqual(order.total_amount, Decimal("499.00"))
+
+        client = Mock()
+        client.order.create.return_value = {"id": "order_delivery_threshold"}
+        with (
+            patch(
+                "app.routes.payments.get_razorpay_client",
+                return_value=client,
+            ),
+            patch(
+                "app.routes.payments.get_razorpay_key_id",
+                return_value="rzp_test_public_key",
+            ),
+        ):
+            from app.routes import payments as payment_routes
+
+            payment = payment_routes.create_payment_order(
+                order.id,
+                self.session,
+                self.customer,
+            )
+
+        self.assertEqual(payment.amount, 49900)
+        client.order.create.assert_called_once_with(
+            data={
+                "amount": 49900,
+                "currency": "INR",
+                "receipt": f"nexcart-{order.id}",
+            }
+        )
 
     def test_customer_cannot_cancel_paid_or_payment_session_orders(self):
         cart_routes.add_to_cart(
@@ -307,6 +361,47 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             refunded_metrics["items"][0]["sales_revenue"],
             Decimal("0.00"),
         )
+
+    def test_vendor_can_read_orders_but_cannot_update_fulfillment_status(self):
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        order = order_routes.create_order(
+            OrderCreate(shipping_address="Vendor order access test address"),
+            self.session,
+            self.customer,
+        )
+        order.payment_status = "paid"
+        self.session.commit()
+
+        app = FastAPI()
+        app.include_router(order_routes.router)
+        app.dependency_overrides[get_current_user] = lambda: self.vendor
+        app.dependency_overrides[get_db] = lambda: self.session
+
+        with TestClient(app) as client:
+            vendor_orders = client.get("/orders/vendor/my")
+            self.assertEqual(vendor_orders.status_code, 200)
+            self.assertEqual(
+                [item["order_id"] for item in vendor_orders.json()],
+                [order.id],
+            )
+            self.assertEqual(vendor_orders.json()[0]["status"], "pending")
+            self.assertEqual(
+                vendor_orders.json()[0]["items"][0]["product_id"],
+                self.product.id,
+            )
+
+            forbidden_update = client.patch(
+                f"/orders/admin/{order.id}/status",
+                json={"status": "processing"},
+            )
+            self.assertEqual(forbidden_update.status_code, 403)
+
+        self.session.refresh(order)
+        self.assertEqual(order.status, "pending")
 
     def test_order_response_includes_an_existing_refund_operation(self):
         cart_routes.add_to_cart(

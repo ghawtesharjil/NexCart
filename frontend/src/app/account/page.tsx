@@ -10,7 +10,11 @@ import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
-import { getRoleHome } from "@/lib/auth/redirects";
+import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+  getRoleHome,
+} from "@/lib/auth/redirects";
 
 export default function AccountPage() {
   const router = useRouter();
@@ -19,7 +23,7 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
     } else if (
       status === "authenticated" &&
       user &&
@@ -53,7 +57,7 @@ export default function AccountPage() {
           }
         />
         <Link
-          href="/login"
+          href={getLoginPath("/account")}
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white hover:bg-brand-dark"
         >
           Go to login
@@ -82,7 +86,7 @@ export default function AccountPage() {
               Hello, {user.full_name}
             </h1>
             <p className="mt-3 leading-7 text-muted">
-              Your profile information from NexCart.
+              Your profile information from Sarvify.
             </p>
           </div>
           <Button onClick={handleSignOut} variant="outline">

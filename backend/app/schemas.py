@@ -166,10 +166,6 @@ class UserLogin(BaseModel):
     password: str
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"  
-
 # -----------------------------
 # Vendor Profile Schemas
 # -----------------------------
@@ -255,6 +251,8 @@ class CartResponse(BaseModel):
     user_id: int
     items: list[CartItemResponse]
     total_amount: Decimal
+    delivery_fee: Decimal
+    estimated_total_amount: Decimal
 
 
 class WishlistNameRequest(BaseModel):
@@ -463,6 +461,7 @@ class CouponValidationResponse(BaseModel):
     code: str
     subtotal_amount: Decimal
     discount_amount: Decimal
+    delivery_fee: Decimal
     total_amount: Decimal
 
 
@@ -638,6 +637,7 @@ class OrderResponse(BaseModel):
     total_amount: Decimal
     subtotal_amount: Optional[Decimal] = None
     discount_amount: Optional[Decimal] = None
+    delivery_fee: Optional[Decimal] = None
     coupon_code: Optional[str] = None
     status: str
     payment_status: str

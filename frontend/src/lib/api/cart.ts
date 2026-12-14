@@ -17,32 +17,32 @@ function requireCartResponse(
 }
 
 export async function getCart(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<CartResponse> {
   return requireCartResponse(
     await apiClient.get<CartResponse>(CART_ENDPOINTS.current, {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );
 }
 
 export async function addCartItem(
-  accessToken: string,
+  sessionActive: boolean,
   item: CartItemAdd,
   signal?: AbortSignal,
 ): Promise<CartResponse> {
   return requireCartResponse(
     await apiClient.post<CartResponse>(CART_ENDPOINTS.items, item, {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );
 }
 
 export async function updateCartItem(
-  accessToken: string,
+  sessionActive: boolean,
   itemId: number,
   item: CartItemUpdate,
   signal?: AbortSignal,
@@ -51,31 +51,31 @@ export async function updateCartItem(
     await apiClient.put<CartResponse>(
       CART_ENDPOINTS.itemById(itemId),
       item,
-      { accessToken, signal },
+      { sessionActive, signal },
     ),
   );
 }
 
 export async function removeCartItem(
-  accessToken: string,
+  sessionActive: boolean,
   itemId: number,
   signal?: AbortSignal,
 ): Promise<CartResponse> {
   return requireCartResponse(
     await apiClient.delete<CartResponse>(CART_ENDPOINTS.itemById(itemId), {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );
 }
 
 export async function clearCart(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<CartResponse> {
   return requireCartResponse(
     await apiClient.delete<CartResponse>(CART_ENDPOINTS.current, {
-      accessToken,
+      sessionActive,
       signal,
     }),
   );

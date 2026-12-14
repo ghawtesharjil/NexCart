@@ -1,16 +1,19 @@
 # NexCart frontend API contract matrix
 
-**Verified against:** routers included by `backend/app/main.py`, route modules, schemas and frontend API wrappers as of 2026-12-08. Paths are relative to the backend origin. Authentication is a Bearer access token unless marked public. This matrix lists implemented routes only; feature requests are not API contracts.
+**Verified against:** routers included by `backend/app/main.py`, route modules, schemas and frontend API wrappers. Browser requests use the same-origin `/api/*` Next.js rewrite. Authentication is a short-lived HttpOnly session cookie unless marked public; state-changing requests require the signed double-submit CSRF cookie in `X-CSRF-Token`. This matrix lists implemented routes only; feature requests are not API contracts.
 
 ## Service, auth and catalog
 
 | Method | Path | Access | Frontend status / contract notes |
 |---|---|---|---|
 | `GET` | `/` | Public | Health/info response. No frontend feature depends on it. |
-| `GET` | `/health` | Public | Health response. |
+| `GET` | `/health` | Public | Liveness only; returns 200 while the process serves requests and does not check dependencies. |
+| `GET` | `/ready` | Public | Readiness probe; returns 200 when PostgreSQL answers `SELECT 1`, or a safe 503 when unavailable. |
 | `POST` | `/auth/register` | Public | Implemented. Creates customer/vendor only; vendor begins pending. |
-| `POST` | `/auth/login` | Public | Implemented. Returns access token; profile is fetched separately. |
+| `GET` | `/auth/csrf` | Public | Issues the signed CSRF cookie used by state-changing requests. |
+| `POST` | `/auth/login` | Public + CSRF | Sets the HttpOnly access cookie and returns the user profile; no token is returned in JSON. |
 | `GET` | `/auth/me` | Active authenticated user | Implemented; verifies session and returns user/role/status. |
+| `POST` | `/auth/logout` | Public + CSRF | Clears the access and CSRF cookies; access sessions expire after 30 minutes and are not refreshable. |
 | `GET` | `/products` | Public | Existing full-list response remains backward compatible. Discovery and ID lookups use the paginated catalog endpoint. |
 | `GET` | `/products/catalog` | Public | Phase 3. Optional `q` (max 150 chars), `category` (max 100), `min_price`, `max_price`, `in_stock`, `sort`, `page` (1-based), `page_size` (1–100), and repeated `product_id` (1–500 IDs). Returns `{items,total,page,page_size,total_pages}`. Supports `catalog`, `relevance`, `price_asc`, `price_desc`, and `name_asc`; filters are applied before sorting and pagination. |
 | `GET` | `/products/categories` | Public | Phase 3. Returns `{name,count}` summaries derived from publicly eligible product listings; not a managed category taxonomy. |
@@ -36,7 +39,7 @@
 
 ## Customer wishlists
 
-All routes below require an active customer Bearer token and enforce list ownership. The tables are created by the manual migration `backend/migrations/2026_12_08_add_customer_wishlists.sql`; application startup intentionally does not create them.
+All routes below require an active customer cookie session and enforce list ownership. Mutating requests also require a valid CSRF header. The tables are created by the manual migration `backend/migrations/2026_12_08_add_customer_wishlists.sql`; application startup intentionally does not create them.
 
 | Method | Path | Access | Frontend status / contract notes |
 |---|---|---|---|

@@ -196,7 +196,7 @@ export function ProductDetails({
           <p
             className={`text-sm font-medium ${
               product.stock > 0
-                ? "rounded-full bg-success-soft px-3 py-1 text-emerald-800"
+                ? "rounded-full bg-brand-soft px-3 py-1 text-brand-dark"
                 : "rounded-full bg-soft px-3 py-1 text-muted"
             }`}
           >
@@ -211,7 +211,7 @@ export function ProductDetails({
         </div>
         {product.vendor_id !== null ? (
           <p className="mt-4 text-sm text-muted">
-            Listed by an active, approved NexCart seller. Seller identity is not
+            Listed by an active, approved Sarvify seller. Seller identity is not
             included in the public product data.
           </p>
         ) : null}

@@ -17,6 +17,7 @@ import {
   updateProductReview,
 } from "@/lib/api/reviews";
 import { formatOrderDate } from "@/components/orders/order-summary";
+import { getLoginPath } from "@/lib/auth/redirects";
 import type { ProductReview, ProductReviewList } from "@/types/phase6";
 
 function errorMessage(error: unknown): string {
@@ -30,7 +31,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function ProductReviews({ productId }: { productId: number }) {
-  const { accessToken, signOut, status: authStatus, user } = useAuth();
+  const { sessionActive, signOut, status: authStatus, user } = useAuth();
   const [list, setList] = useState<ProductReviewList | null>(null);
   const [myReview, setMyReview] = useState<ProductReview | null>(null);
   const [resource, setResource] = useState<{
@@ -68,8 +69,8 @@ export function ProductReviews({ productId }: { productId: number }) {
       Promise<ProductReview | null>,
     ] = [
       getProductReviews(productId, { page: 1, signal: controller.signal }),
-      isCustomer && accessToken
-        ? getMyProductReview(accessToken, productId, controller.signal)
+      isCustomer && sessionActive
+        ? getMyProductReview(sessionActive, productId, controller.signal)
         : Promise.resolve(null),
     ];
 
@@ -101,7 +102,7 @@ export function ProductReviews({ productId }: { productId: number }) {
       controller.abort();
     };
   }, [
-    accessToken,
+    sessionActive,
     isCustomer,
     productId,
     reloadVersion,
@@ -111,7 +112,7 @@ export function ProductReviews({ productId }: { productId: number }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accessToken || !isCustomer) {
+    if (!sessionActive || !isCustomer) {
       setActionError("Sign in with a customer account to write a review.");
       return;
     }
@@ -124,11 +125,11 @@ export function ProductReviews({ productId }: { productId: number }) {
     setActionError(null);
     try {
       const saved = editing && myReview
-        ? await updateProductReview(accessToken, myReview.id, {
+        ? await updateProductReview(sessionActive, myReview.id, {
             rating: Number(rating),
             body: body.trim(),
           })
-        : await createProductReview(accessToken, {
+        : await createProductReview(sessionActive, {
             product_id: productId,
             rating: Number(rating),
             body: body.trim(),
@@ -149,13 +150,13 @@ export function ProductReviews({ productId }: { productId: number }) {
   }
 
   async function handleDelete() {
-    if (!accessToken || !myReview) {
+    if (!sessionActive || !myReview) {
       return;
     }
     setActionPending(true);
     setActionError(null);
     try {
-      await deleteProductReview(accessToken, myReview.id);
+      await deleteProductReview(sessionActive, myReview.id);
       setMyReview(null);
       setBody("");
       setEditing(false);
@@ -326,7 +327,7 @@ export function ProductReviews({ productId }: { productId: number }) {
               </h3>
               <p className="mt-1 text-sm leading-6 text-muted">
                 Only customers with a delivered purchase can submit a review.
-                NexCart verifies eligibility when you save.
+                Sarvify verifies eligibility when you save.
               </p>
             </div>
             <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
@@ -394,7 +395,7 @@ export function ProductReviews({ productId }: { productId: number }) {
             </p>
             <Link
               className="justify-self-start text-sm font-semibold text-brand hover:text-brand-dark"
-              href="/login"
+              href={getLoginPath(`/products/${productId}`)}
             >
               Sign in to review
             </Link>

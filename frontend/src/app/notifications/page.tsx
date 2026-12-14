@@ -15,7 +15,7 @@ export default function NotificationsPage() {
               Notifications
             </h1>
             <p className="mt-4 leading-7 text-muted">
-              Order, return, and refund status updates from NexCart.
+              Order, return, and refund status updates from Sarvify.
             </p>
           </div>
           <NotificationCenter />

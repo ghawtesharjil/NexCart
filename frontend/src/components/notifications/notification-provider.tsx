@@ -55,7 +55,7 @@ export function NotificationProvider({
 }: {
   children: ReactNode;
 }) {
-  const { accessToken, signOut, status: authStatus, user } = useAuth();
+  const { sessionActive, signOut, status: authStatus, user } = useAuth();
   const customerId =
     authStatus === "authenticated" && user?.role === "customer"
       ? user.id
@@ -63,7 +63,7 @@ export function NotificationProvider({
 
   return (
     <CustomerNotificationProvider
-      accessToken={accessToken}
+      sessionActive={sessionActive}
       customerId={customerId}
       key={customerId ?? "anonymous"}
       signOut={signOut}
@@ -74,12 +74,12 @@ export function NotificationProvider({
 }
 
 function CustomerNotificationProvider({
-  accessToken,
+  sessionActive,
   children,
   customerId,
   signOut,
 }: {
-  accessToken: string | null;
+  sessionActive: boolean;
   children: ReactNode;
   customerId: number | null;
   signOut: () => void;
@@ -98,14 +98,14 @@ function CustomerNotificationProvider({
   const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
-    if (customerId === null || !accessToken) {
+    if (customerId === null || !sessionActive) {
       return;
     }
 
     const controller = new AbortController();
     let active = true;
 
-    void getMyNotifications(accessToken, { limit: 20, signal: controller.signal })
+    void getMyNotifications(sessionActive, { limit: 20, signal: controller.signal })
       .then((data) => {
         if (active) {
           setResource({
@@ -136,19 +136,19 @@ function CustomerNotificationProvider({
       active = false;
       controller.abort();
     };
-  }, [accessToken, customerId, reloadVersion, signOut]);
+  }, [sessionActive, customerId, reloadVersion, signOut]);
 
   const resourceIsCurrent = resource.requestKey === reloadVersion;
   const currentData = resourceIsCurrent ? resource.data : null;
 
   const loadMore = useCallback(async () => {
     const current = currentData;
-    if (!accessToken || customerId === null || !current?.next_cursor) {
+    if (!sessionActive || customerId === null || !current?.next_cursor) {
       return;
     }
     let next: NotificationList;
     try {
-      next = await getMyNotifications(accessToken, {
+      next = await getMyNotifications(sessionActive, {
         limit: 20,
         beforeId: current.next_cursor,
       });
@@ -174,16 +174,16 @@ function CustomerNotificationProvider({
         },
       };
     });
-  }, [accessToken, currentData, customerId, reloadVersion, signOut]);
+  }, [sessionActive, currentData, customerId, reloadVersion, signOut]);
 
   const markRead = useCallback(
     async (notificationId: number) => {
-      if (!accessToken || customerId === null) {
+      if (!sessionActive || customerId === null) {
         throw new Error("An active customer session is required.");
       }
       let updated: CustomerNotification;
       try {
-        updated = await markNotificationRead(accessToken, notificationId);
+        updated = await markNotificationRead(sessionActive, notificationId);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           signOut();
@@ -212,15 +212,15 @@ function CustomerNotificationProvider({
         };
       });
     },
-    [accessToken, customerId, reloadVersion, signOut],
+    [sessionActive, customerId, reloadVersion, signOut],
   );
 
   const markAllRead = useCallback(async () => {
-    if (!accessToken || customerId === null) {
+    if (!sessionActive || customerId === null) {
       throw new Error("An active customer session is required.");
     }
     try {
-      await markAllNotificationsRead(accessToken);
+      await markAllNotificationsRead(sessionActive);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         signOut();
@@ -242,7 +242,7 @@ function CustomerNotificationProvider({
             },
           },
     );
-  }, [accessToken, customerId, reloadVersion, signOut]);
+  }, [sessionActive, customerId, reloadVersion, signOut]);
 
   const refresh = useCallback(
     () => setReloadVersion((version) => version + 1),

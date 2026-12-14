@@ -46,7 +46,7 @@ function getProductDescription(product: ProductResponse): string {
   const description = product.description?.trim();
   return description
     ? description.slice(0, 300)
-    : `View current price and availability for ${product.name} on NexCart.`;
+    : `View current price and availability for ${product.name} on Sarvify.`;
 }
 
 function serializeStructuredData(value: object): string {
@@ -93,7 +93,7 @@ export async function generateMetadata({
   const productId = parseProductId(rawProductId);
   if (productId === null) {
     return {
-      title: "Product not found | NexCart",
+      title: "Product not found | Sarvify",
       robots: { index: false, follow: true },
     };
   }
@@ -103,12 +103,12 @@ export async function generateMetadata({
     return {
       title:
         data.status === "not-found"
-          ? "Product not found | NexCart"
-          : "Product | NexCart",
+          ? "Product not found | Sarvify"
+          : "Product | Sarvify",
       description:
         data.status === "not-found"
           ? "This product is no longer available."
-          : "Product details from NexCart's current seller catalog.",
+          : "Product details from Sarvify's current seller catalog.",
       robots: data.status === "not-found" ? { index: false, follow: true } : undefined,
     };
   }
@@ -120,19 +120,19 @@ export async function generateMetadata({
     : undefined;
 
   return {
-    title: `${data.product.name} | NexCart`,
+    title: `${data.product.name} | Sarvify`,
     description,
     ...(productUrl ? { alternates: { canonical: productUrl } } : {}),
     openGraph: {
       type: "website",
-      title: `${data.product.name} | NexCart`,
+      title: `${data.product.name} | Sarvify`,
       description,
       ...(productUrl ? { url: productUrl } : {}),
       ...(image ? { images: image } : {}),
     },
     twitter: {
       card: image ? "summary_large_image" : "summary",
-      title: `${data.product.name} | NexCart`,
+      title: `${data.product.name} | Sarvify`,
       description,
       ...(image ? { images: image.map(({ url }) => url) } : {}),
     },

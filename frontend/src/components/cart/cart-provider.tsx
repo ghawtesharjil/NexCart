@@ -60,7 +60,7 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 interface CartSessionProps {
-  accessToken: string | null;
+  sessionActive: boolean;
   authenticated: boolean;
   authStatus: AuthStatus;
   sessionMessage: string | null;
@@ -69,7 +69,7 @@ interface CartSessionProps {
 }
 
 function CartSession({
-  accessToken,
+  sessionActive,
   authenticated,
   authStatus,
   children,
@@ -89,7 +89,7 @@ function CartSession({
 
   const loadCart = useCallback(
     async (showLoading: boolean): Promise<CartResponse> => {
-      if (!authenticated || !accessToken) {
+      if (!authenticated || !sessionActive) {
         throw new Error("Sign in with a customer account to access the cart.");
       }
 
@@ -103,7 +103,7 @@ function CartSession({
       }
 
       try {
-        const cart = await getCart(accessToken, controller.signal);
+        const cart = await getCart(sessionActive, controller.signal);
         if (
           !controller.signal.aborted &&
           requestSequence === loadSequenceRef.current
@@ -134,11 +134,11 @@ function CartSession({
         }
       }
     },
-    [accessToken, authenticated, signOut],
+    [sessionActive, authenticated, signOut],
   );
 
   useEffect(() => {
-    if (!authenticated || !accessToken) {
+    if (!authenticated || !sessionActive) {
       return;
     }
 
@@ -151,7 +151,7 @@ function CartSession({
       loadControllerRef.current?.abort();
       loadSequenceRef.current += 1;
     };
-  }, [accessToken, authenticated, loadCart]);
+  }, [sessionActive, authenticated, loadCart]);
 
   useEffect(
     () => () => {
@@ -170,11 +170,11 @@ function CartSession({
   const runMutation = useCallback(
     async (
       request: (
-        token: string,
+        sessionActive: boolean,
         signal: AbortSignal,
       ) => Promise<CartResponse>,
     ): Promise<CartResponse> => {
-      if (!authenticated || !accessToken) {
+      if (!authenticated || !sessionActive) {
         throw new Error("Sign in with a customer account to access the cart.");
       }
 
@@ -190,7 +190,7 @@ function CartSession({
       mutationControllerRef.current = controller;
 
       try {
-        const cart = await request(accessToken, controller.signal);
+        const cart = await request(sessionActive, controller.signal);
         if (!controller.signal.aborted) {
           setLoadState({ status: "loaded", cart });
         }
@@ -214,7 +214,7 @@ function CartSession({
         }
       }
     },
-    [accessToken, authenticated, signOut],
+    [sessionActive, authenticated, signOut],
   );
 
   const addItem = useCallback(
@@ -320,14 +320,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     auth.status === "authenticated" && auth.user?.role === "customer"
       ? auth.user.id
       : null;
-  const authenticated = customerId !== null && auth.accessToken !== null;
+  const authenticated = customerId !== null && auth.sessionActive;
   const sessionKey =
     customerId === null ? `auth:${auth.status}` : `customer:${customerId}`;
 
   return (
     <CartSession
       key={sessionKey}
-      accessToken={auth.accessToken}
+      sessionActive={auth.sessionActive}
       authenticated={authenticated}
       authStatus={auth.status}
       sessionMessage={auth.sessionMessage}

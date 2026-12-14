@@ -54,13 +54,13 @@ function VendorProfileContent() {
       : { requestKey, status: "loading" };
 
   useEffect(() => {
-    if (!auth.accessToken || auth.status !== "authenticated") {
+    if (!auth.sessionActive || auth.status !== "authenticated") {
       return;
     }
 
     const controller = new AbortController();
 
-    void getMyVendorProfile(auth.accessToken, controller.signal)
+    void getMyVendorProfile(auth.sessionActive, controller.signal)
       .then((profile) => {
         if (controller.signal.aborted) {
           return;
@@ -90,7 +90,7 @@ function VendorProfileContent() {
       });
 
     return () => controller.abort();
-  }, [auth.accessToken, auth.status, requestKey]);
+  }, [auth.sessionActive, auth.status, requestKey]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,7 +117,7 @@ function VendorProfileContent() {
       return;
     }
 
-    if (!auth.accessToken || !auth.user || auth.user.role !== "vendor") {
+    if (!auth.sessionActive || !auth.user || auth.user.role !== "vendor") {
       setFormError("An authenticated vendor account is required.");
       return;
     }
@@ -133,8 +133,8 @@ function VendorProfileContent() {
     try {
       const savedProfile =
         currentLoadState.status === "loaded" && currentLoadState.profile
-          ? await updateVendorProfile(auth.accessToken, profileData)
-          : await createVendorProfile(auth.accessToken, profileData);
+          ? await updateVendorProfile(auth.sessionActive, profileData)
+          : await createVendorProfile(auth.sessionActive, profileData);
 
       setLoadState({ requestKey, status: "loaded", profile: savedProfile });
       setSuccessMessage("Your vendor profile has been saved.");

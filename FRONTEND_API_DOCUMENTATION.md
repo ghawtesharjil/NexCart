@@ -1,13 +1,14 @@
 # NexCart Backend API — Frontend Integration Reference
 
-This document describes the FastAPI implementation currently registered by `backend/app/main.py` and its route modules. It is not a specification of planned features. Paths below are relative to the backend origin; the application does not configure an API prefix or a frontend-facing base URL.
+This document describes the FastAPI implementation currently registered by `backend/app/main.py` and its route modules. It is not a specification of planned features. Browser requests use the same-origin frontend `/api/*` rewrite to reach backend paths.
 
 > The verified, route-complete inventory includes product-image operations, image-cleanup administration and refund endpoints, which were added after portions of this reference were written. Use [docs/frontend-api-contract-matrix.md](docs/frontend-api-contract-matrix.md) as the current complete endpoint inventory and frontend integration-status source.
 
 ## Conventions and authentication
 
 - Send JSON request bodies with `Content-Type: application/json`.
-- Protected endpoints require `Authorization: Bearer <access_token>`. Obtain the token from `POST /auth/login`. Tokens are JWT access tokens; the configured lifetime defaults to 30 minutes.
+- Protected endpoints require the HttpOnly `sarvify_access` cookie set by `POST /auth/login`; the 30-minute JWT is never returned in JSON or exposed to frontend JavaScript.
+- State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require a valid signed `sarvify_csrf` cookie value echoed in the `X-CSRF-Token` header. The frontend bootstraps the CSRF cookie with `GET /auth/csrf`.
 - Roles are `customer`, `vendor`, and `admin`. Role-protected endpoints return `403` for a signed-in user with the wrong role. Inactive accounts are also denied with `403`.
 - A vendor account can sign in while pending or rejected. Product management and vendor order listing require `vendor_status == "approved"`; vendor profile endpoints require only the vendor role.
 - Examples use illustrative values. Passwords and Razorpay signatures are request data only; never place secrets or credentials in frontend source or logs.
@@ -20,9 +21,12 @@ This document describes the FastAPI implementation currently registered by `back
 |---|---|---|---|
 | Service | GET | `/` | Public |
 | Service | GET | `/health` | Public |
+| Service | GET | `/ready` | Public |
 | Authentication | POST | `/auth/register` | Public |
+| Authentication | GET | `/auth/csrf` | Public |
 | Authentication | POST | `/auth/login` | Public |
 | Authentication | GET | `/auth/me` | Any active authenticated user |
+| Authentication | POST | `/auth/logout` | CSRF protected |
 | Products | POST | `/products/` | Admin or approved vendor |
 | Products | GET | `/products` | Public |
 | Products | GET | `/products/my` | Admin or approved vendor |
@@ -78,10 +82,32 @@ Public; no request body.
 ### `GET /health`
 
 Public; no request body.
+This is a liveness probe only. It is intentionally fast and does not check the
+database.
 
 ```json
 {"status": "Healthy"}
 ```
+
+### `GET /ready`
+
+Public; no request body. Use this endpoint for the deployment readiness probe.
+It checks PostgreSQL with `SELECT 1`; database connection/pool acquisition and
+the readiness query are bounded to three seconds.
+
+Ready response (`200`):
+
+```json
+{"status": "Ready", "dependency": "database"}
+```
+
+Database unavailable response (`503`):
+
+```json
+{"status": "Not Ready", "dependency": "database"}
+```
+
+The failure response does not include database errors or connection details.
 
 ## Authentication
 
@@ -126,17 +152,21 @@ Public. Requires valid email and password.
 {"email":"asha@example.com","password":"example-password"}
 ```
 
-Success `200`:
+Success `200`: returns the user profile and sets the HttpOnly `sarvify_access` and signed `sarvify_csrf` cookies. No access token is included in the response body.
 
-```json
-{"access_token":"<jwt>","token_type":"bearer"}
-```
-
-Identifiable errors: `401 {"detail":"Invalid email or password"}`; inactive account `403 {"detail":"Your account is inactive"}`; invalid body `422`. The login response does not include the user profile or role; call `/auth/me` if needed.
+Identifiable errors: missing/invalid CSRF `403`; invalid credentials `401 {"detail":"Invalid email or password"}`; inactive account `403 {"detail":"Your account is inactive"}`; invalid body `422`.
 
 ### `GET /auth/me`
 
-Requires any active user's Bearer token. Returns the same `UserResponse` structure as registration, including `vendor_status` and `created_at`.
+Requires any active user's session cookie. Returns the same `UserResponse` structure as registration, including `vendor_status` and `created_at`.
+
+### `GET /auth/csrf`
+
+Public. Sets a signed, JavaScript-readable `sarvify_csrf` cookie for the double-submit header check and returns `{"status":"ok"}`. The CSRF value is not an authentication credential.
+
+### `POST /auth/logout`
+
+Requires a valid CSRF cookie/header pair. Clears the authentication and CSRF cookies and returns `204`. There is no refresh-token endpoint or server-side revocation before the access JWT's 30-minute expiry.
 
 ## Products
 
@@ -471,7 +501,7 @@ The frontend handles Razorpay Checkout's documented `payment.failed` event as a 
 
 ## Admin vendor management
 
-All endpoints require an active admin Bearer token. Admin vendor responses contain `id`, `full_name`, `email`, `is_active`, nullable `vendor_status`, `created_at`, and nullable `vendor_profile`. Password fields are not exposed.
+All endpoints require an active admin session cookie. Admin vendor responses contain `id`, `full_name`, `email`, `is_active`, nullable `vendor_status`, `created_at`, and nullable `vendor_profile`. Password fields are not exposed.
 
 ### `GET /admin/vendors`
 
@@ -505,10 +535,11 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 ## Frontend integration and deployment notes
 
-- **CORS:** The backend allows `http://localhost:3000` by default for local development. Set the backend `CORS_ALLOWED_ORIGINS` environment variable to a comma-separated list of exact frontend origins for production or other local origins; do not use wildcards or URL paths. The frontend sends Bearer JWTs in the `Authorization` header and does not use cross-origin cookies, so credentials are not enabled for CORS.
-- **Base URL:** The frontend reads `NEXT_PUBLIC_API_BASE_URL` from `frontend/.env.local` through the centralized API client in `frontend/src/lib/api/client.ts`. Local development currently uses `http://127.0.0.1:8000`; configure an environment-specific API URL for each deployment environment.
+- **CORS:** The backend enables credentials only with comma-separated exact origins from `CORS_ALLOWED_ORIGINS`; wildcards and URL paths are rejected. The browser normally uses the same-origin `/api/*` frontend rewrite.
+- **Base URL:** Next.js reads `NEXT_PUBLIC_API_URL` on the server to rewrite same-origin `/api/*` requests to the backend. Local development uses `http://127.0.0.1:8000`; configure an environment-specific upstream API URL before deployment.
 - **Current frontend:** Customer authentication, catalog, cart, checkout, customer order history/details/cancellation, Razorpay Checkout, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route-complete matrix and feature-status document linked above.
-- **Token handling:** Send `Authorization: Bearer <access_token>` on protected calls. No refresh-token endpoint or logout/revocation endpoint is implemented. Handle `401` by clearing/renewing client state via sign-in; there is no refresh flow.
+- **Session handling:** The frontend sends same-origin cookies and the CSRF header automatically. Access JWTs are HttpOnly, SameSite=Lax, and Secure outside local development/when using HTTPS. There is no refresh-token rotation; expired sessions require signing in again.
+- **Security headers:** Next.js sets a nonce-based Content Security Policy and baseline frame, MIME, referrer, permissions, and production HSTS headers. The CSP explicitly allows only same-origin API, Cloudinary media, and Razorpay checkout integrations.
 - **Errors:** Parse FastAPI JSON `detail`; validation errors use the framework's `422` detail-array format. Role/access failures use `403`.
 - **Catalog:** The public product catalog is available through `GET /products`; individual product lookup is available through `GET /products/{product_id}`.
 - **Authentication details:** Registration creates customers/vendors only. Admin accounts must be provisioned outside the public API; `backend/create_admin.py` is an interactive setup script.

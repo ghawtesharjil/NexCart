@@ -77,7 +77,7 @@ export function VendorStatusPage({ status }: VendorStatusPageProps) {
         {status === "pending" ? (
           <div
             role="status"
-            className="rounded-2xl border border-[#d6e8dc] bg-soft p-5"
+            className="rounded-2xl border border-brand/20 bg-brand-soft p-5"
           >
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
               Approval pending

@@ -30,6 +30,36 @@ app.include_router(notifications.router)
 
 
 class Phase6RouteContractTests(unittest.TestCase):
+    def test_targeted_coupon_repair_is_additive_and_fails_closed(self):
+        migration_path = (
+            Path(__file__).resolve().parents[1]
+            / "migrations"
+            / "2026_12_14_repair_phase6_coupon_schema.sql"
+        )
+        migration = migration_path.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "coupon_redemptions.status is absent but % rows exist",
+            migration,
+        )
+        self.assertIn(
+            "ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'reserved'",
+            migration,
+        )
+        self.assertIn(
+            "ADD CONSTRAINT ck_orders_subtotal_discount_nonnegative",
+            migration,
+        )
+        self.assertIn(
+            "ADD CONSTRAINT ck_coupon_redemptions_status",
+            migration,
+        )
+        self.assertIn("ACCESS EXCLUSIVE MODE", migration)
+        self.assertIn("VALIDATE CONSTRAINT", migration)
+        self.assertNotIn("UPDATE PUBLIC.", migration.upper())
+        self.assertNotIn("DELETE FROM PUBLIC.", migration.upper())
+        self.assertNotIn("DROP TABLE", migration.upper())
+
     def test_reconciliation_migration_static_safety_contract(self):
         migration_path = (
             Path(__file__).resolve().parents[1]

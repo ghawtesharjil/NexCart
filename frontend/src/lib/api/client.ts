@@ -1,15 +1,17 @@
+import { AUTH_ENDPOINTS } from "@/lib/api/endpoints";
+
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface ApiRequestOptions {
   method?: HttpMethod;
   body?: unknown;
-  accessToken?: string;
+  sessionActive?: boolean;
   headers?: HeadersInit;
   signal?: AbortSignal;
 }
 
 export interface ApiCallOptions {
-  accessToken?: string;
+  sessionActive?: boolean;
   headers?: HeadersInit;
   signal?: AbortSignal;
 }
@@ -17,6 +19,9 @@ export interface ApiCallOptions {
 export interface ApiUploadOptions extends ApiCallOptions {
   onUploadProgress?: (percentage: number) => void;
 }
+
+export { resolveApiBaseUrl } from "./url-config";
+export type { ApiBaseUrlConfig } from "./url-config";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -30,26 +35,52 @@ export class ApiError extends Error {
   }
 }
 
-function getApiBaseUrl(): string {
-  const configuredUrl =
-    process.env.NEXT_PUBLIC_API_URL?.trim() ||
-    process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ||
-    "http://localhost:8000";
+const API_BASE_URL = "/api";
+const CSRF_COOKIE_NAME = "sarvify_csrf";
 
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(configuredUrl);
-  } catch {
-    throw new Error(
-      "NEXT_PUBLIC_API_URL must be an absolute URL, such as http://127.0.0.1:8000.",
+function getCsrfCookieValue(): string | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const cookiePrefix = `${CSRF_COOKIE_NAME}=`;
+  const csrfCookie = document.cookie
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(cookiePrefix));
+
+  if (!csrfCookie) {
+    return null;
+  }
+
+  return decodeURIComponent(csrfCookie.slice(cookiePrefix.length));
+}
+
+async function getCsrfToken(): Promise<string> {
+  const existingToken = getCsrfCookieValue();
+  if (existingToken) {
+    return existingToken;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${AUTH_ENDPOINTS.csrf}`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      undefined,
+      "Unable to initialize request security. Reload the page and try again.",
     );
   }
 
-  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    throw new Error("NEXT_PUBLIC_API_URL must use HTTP or HTTPS.");
+  const token = getCsrfCookieValue();
+  if (!token) {
+    throw new Error("The API did not set a CSRF cookie.");
   }
-
-  return configuredUrl.replace(/\/+$/, "");
+  return token;
 }
 
 function getErrorMessage(detail: unknown, statusText: string): string {
@@ -94,8 +125,17 @@ async function request<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T | undefined> {
-  const { accessToken, body, headers: requestHeaders, method = "GET", signal } =
+  const {
+    body,
+    headers: requestHeaders,
+    method = "GET",
+    sessionActive,
+    signal,
+  } =
     options;
+  if (sessionActive === false) {
+    throw new ApiError(401, undefined, "An authenticated session is required.");
+  }
   const headers = new Headers(requestHeaders);
   headers.set("Accept", "application/json");
 
@@ -103,16 +143,18 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  if (accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
+  if (method !== "GET") {
+    headers.set("X-CSRF-Token", await getCsrfToken());
   }
 
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const response = await fetch(`${getApiBaseUrl()}${normalizedPath}`, {
+  const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
+    credentials: "same-origin",
+    cache: "no-store",
   });
 
   const responseData = await readResponse(response);
@@ -139,17 +181,23 @@ async function upload<T>(
   body: FormData,
   options: ApiUploadOptions = {},
 ): Promise<T | undefined> {
-  const { accessToken, headers: requestHeaders, onUploadProgress, signal } =
+  const {
+    headers: requestHeaders,
+    onUploadProgress,
+    sessionActive,
+    signal,
+  } =
     options;
+  if (sessionActive === false) {
+    throw new ApiError(401, undefined, "An authenticated session is required.");
+  }
   const headers = new Headers(requestHeaders);
   headers.set("Accept", "application/json");
 
-  if (accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
-  }
+  headers.set("X-CSRF-Token", await getCsrfToken());
 
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${getApiBaseUrl()}${normalizedPath}`;
+  const url = `${API_BASE_URL}${normalizedPath}`;
 
   return new Promise<T | undefined>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -165,6 +213,7 @@ async function upload<T>(
     }
 
     xhr.open("POST", url);
+    xhr.withCredentials = true;
     headers.forEach((value, name) => xhr.setRequestHeader(name, value));
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable) {

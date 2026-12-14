@@ -45,7 +45,7 @@ class IngestKnowledgeTests(unittest.TestCase):
         self.assertNotIn("Description:", document["content"])
 
     def test_policy_documents_cover_store_topics_without_product_ids(self):
-        self.assertEqual(len(POLICY_DOCUMENTS), 12)
+        self.assertEqual(len(POLICY_DOCUMENTS), 14)
         self.assertTrue(
             all(document["doc_type"] == "policy" for document in POLICY_DOCUMENTS)
         )
@@ -59,6 +59,8 @@ class IngestKnowledgeTests(unittest.TestCase):
                 "Returns and Refunds",
                 "Payments via Razorpay and UPI",
                 "Customer Support",
+                "Terms of Service",
+                "Privacy Policy",
                 "Customer Website Navigation",
                 "Product Browsing and Product Details",
                 "Wishlist Navigation and Saving",
@@ -83,6 +85,15 @@ class IngestKnowledgeTests(unittest.TestCase):
         self.assertIn("Saved items", documents_by_title["Wishlist Navigation and Saving"])
         self.assertIn("Razorpay Secure Checkout", documents_by_title["Paying for an Order with Razorpay"])
         self.assertIn("seven calendar days", documents_by_title["Return Requests and Customer Notifications"])
+        self.assertIn("₹49", documents_by_title["Shipping and Delivery"])
+        self.assertIn("below ₹499", documents_by_title["Shipping and Delivery"])
+        self.assertIn("support@sarvify.in", documents_by_title["Customer Support"])
+        self.assertIn("Thane, Maharashtra", documents_by_title["Terms of Service"])
+        self.assertIn("chat messages", documents_by_title["Privacy Policy"])
+        self.assertIn(
+            "5 to 7 business days after approval",
+            documents_by_title["Returns and Refunds"],
+        )
 
 
 if __name__ == "__main__":

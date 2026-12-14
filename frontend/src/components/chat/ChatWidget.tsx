@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth, type AuthStatus } from "@/components/auth/auth-provider";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/api/chatApi";
 import { getChatErrorMessage } from "@/lib/chat-error-message.mjs";
 import { createChatSubmitLock } from "@/lib/chat-submit-lock.mjs";
+import { getLoginPath } from "@/lib/auth/redirects";
 
 interface ChatBubble {
   id: string;
@@ -26,7 +28,8 @@ const STARTER_PROMPTS = [
 ] as const;
 
 interface ChatPanelProps {
-  accessToken: string | null;
+  loginHref: string;
+  sessionActive: boolean;
   isOpen: boolean;
   onClose: () => void;
   signOut: () => void;
@@ -41,14 +44,21 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function ChatWidget() {
-  const { accessToken, signOut, status, user } = useAuth();
+  const { sessionActive, signOut, status, user } = useAuth();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const query = searchParams?.toString();
+  const returnTo = pathname
+    ? `${pathname}${query ? `?${query}` : ""}`
+    : null;
   const userId = status === "authenticated" ? user?.id ?? null : null;
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-[60] sm:bottom-4">
       <ChatPanel
-        accessToken={accessToken}
+        loginHref={getLoginPath(returnTo)}
+        sessionActive={sessionActive}
         isOpen={isOpen}
         key={userId === null ? status : `user-${userId}`}
         onClose={() => setIsOpen(false)}
@@ -57,7 +67,7 @@ export function ChatWidget() {
       />
       <button
         aria-expanded={isOpen}
-        aria-label={isOpen ? "Close NexCart chat" : "Chat with us"}
+        aria-label={isOpen ? "Close Sarvify chat" : "Chat with us"}
         className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-contrast shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         onClick={() => setIsOpen((open) => !open)}
         type="button"
@@ -69,7 +79,8 @@ export function ChatWidget() {
 }
 
 function ChatPanel({
-  accessToken,
+  loginHref,
+  sessionActive,
   isOpen,
   onClose,
   signOut,
@@ -100,7 +111,7 @@ function ChatPanel({
     const message = rawMessage.trim();
     if (
       !message ||
-      !accessToken ||
+      !sessionActive ||
       isSending ||
       !requestLock.current.acquire()
     ) {
@@ -122,7 +133,7 @@ function ChatPanel({
     ]);
 
     try {
-      const response = await sendGroundedChatMessage(accessToken, {
+      const response = await sendGroundedChatMessage(sessionActive, {
         message,
         history,
       });
@@ -166,7 +177,7 @@ function ChatPanel({
   return (
     <section
       aria-hidden={!isOpen}
-      aria-label="NexCart customer support chat"
+      aria-label="Sarvify customer support chat"
       className={`absolute bottom-16 right-0 flex h-[min(34rem,65dvh)] max-h-[calc(100dvh-11rem)] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl transition-opacity duration-200 ${
         isOpen
           ? "visible opacity-100"
@@ -177,7 +188,7 @@ function ChatPanel({
       <header className="flex items-center justify-between gap-3 border-b border-border bg-soft px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-foreground">
-            NexCart Assistant
+            Sarvify Assistant
           </h2>
           <p className="text-xs text-muted">
             Product and policy answers from our catalog
@@ -225,7 +236,7 @@ function ChatPanel({
             </p>
             <Link
               className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-contrast transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              href="/login"
+              href={loginHref}
             >
               Sign in
             </Link>
@@ -309,7 +320,7 @@ function ChatPanel({
           </label>
           <textarea
             className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
-            disabled={isSending || !accessToken}
+            disabled={isSending || !sessionActive}
             id="nexcart-chat-message"
             maxLength={4000}
             onChange={(event) => setInput(event.target.value)}
@@ -321,7 +332,7 @@ function ChatPanel({
           <button
             aria-label="Send message"
             className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-contrast transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!input.trim() || isSending || !accessToken}
+            disabled={!input.trim() || isSending || !sessionActive}
             type="submit"
           >
             Send

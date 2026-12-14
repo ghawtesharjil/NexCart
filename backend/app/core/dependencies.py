@@ -1,31 +1,24 @@
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from jwt.exceptions import InvalidTokenError
 
 from app.database import get_db
 from app.models import User
 from app.core.security import decode_access_token
-
-
-# Extract Bearer token from incoming API requests
-bearer_scheme = HTTPBearer(auto_error=False)
+from app.core.security import ACCESS_TOKEN_COOKIE_NAME
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    request: Request,
     db: Session = Depends(get_db)
 ):
-    # Step 1: Check whether the request contains a token
-    if credentials is None:
+    token = request.cookies.get(ACCESS_TOKEN_COOKIE_NAME)
+    if token is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"}
         )
-
-    token = credentials.credentials
 
     # Step 2: Verify and decode the JWT token
     try:

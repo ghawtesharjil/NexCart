@@ -346,8 +346,8 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
       </nav>
 
       <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.15em] text-brand">
-          {initialState.category ? "Browse a category" : "NexCart catalog"}
+        <p className="inline-flex w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-brand">
+          {initialState.category ? "Browse a category" : "Sarvify catalog"}
         </p>
         <h1 className="mt-2 font-editorial text-4xl font-normal tracking-tight text-foreground sm:text-5xl">
           {pageTitle}
@@ -465,7 +465,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
             <div className="mb-5 flex flex-wrap items-center gap-2">
               {activeFilters.map((filter) => (
                 <span
-                  className="inline-flex min-h-9 min-w-0 max-w-full flex-wrap items-center gap-2 rounded-full border border-border bg-surface-raised px-3 py-1 text-xs font-medium text-foreground shadow-sm"
+                  className="inline-flex min-h-9 min-w-0 max-w-full flex-wrap items-center gap-2 rounded-full border border-brand/15 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink shadow-sm"
                   key={filter.key}
                 >
                   <span className="min-w-0 break-words">{filter.label}</span>
@@ -516,7 +516,7 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
               description={
                 initialState.query || activeFilters.length > 0
                   ? "Try changing or clearing a filter, or use a different search."
-                  : "Products from active, approved NexCart sellers will appear here."
+                  : "Products from active, approved Sarvify sellers will appear here."
               }
             />
           )}

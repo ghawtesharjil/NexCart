@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,10 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api/client";
 import { AUTH_ENDPOINTS } from "@/lib/api/endpoints";
+import {
+  getLoginPath,
+  getSafeRelativePath,
+} from "@/lib/auth/redirects";
 import { getAuthErrorMessage } from "@/lib/auth/messages";
 import type {
   RegistrationRole,
@@ -26,6 +31,8 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<RegistrationRole>("customer");
+  const searchParams = useSearchParams();
+  const returnTo = getSafeRelativePath(searchParams?.get("returnTo") ?? null);
   const [fieldErrors, setFieldErrors] = useState<RegistrationErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -128,7 +135,7 @@ export default function RegisterPage() {
             : "Registration does not sign you in automatically. Sign in to continue."
         }
       >
-        <div className="rounded-2xl border border-[#cfe6d7] bg-soft p-5">
+        <div className="rounded-2xl border border-brand/20 bg-brand-soft p-5">
           <p className="font-medium text-brand-dark">
             {isVendor
               ? "Your vendor account was created and is awaiting admin approval."
@@ -136,7 +143,7 @@ export default function RegisterPage() {
           </p>
         </div>
         <Link
-          href="/login"
+          href={getLoginPath(returnTo)}
           className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           Continue to login
@@ -148,7 +155,7 @@ export default function RegisterPage() {
   return (
     <AuthPageShell
       eyebrow="Create an account"
-      title="Join NexCart."
+      title="Join Sarvify."
       description="Choose a customer or vendor account type to get started."
     >
       <form className="grid gap-5" noValidate onSubmit={handleSubmit}>
@@ -225,6 +232,38 @@ export default function RegisterPage() {
           Passwords must contain at least 8 characters.
         </p>
 
+        <p className="text-xs leading-5 text-muted">
+          By continuing, you agree to our{" "}
+          <Link
+            className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+            href="/terms"
+          >
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link
+            className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+            href="/privacy"
+          >
+            Privacy Policy
+          </Link>
+          . Review our{" "}
+          <Link
+            className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+            href="/shipping"
+          >
+            Shipping &amp; Delivery
+          </Link>{" "}
+          and{" "}
+          <Link
+            className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+            href="/returns-policy"
+          >
+            Returns, Refunds &amp; Payments
+          </Link>
+          .
+        </p>
+
         <Button className="w-full" disabled={isSubmitting} type="submit">
           {isSubmitting
             ? "Creating account…"
@@ -236,7 +275,7 @@ export default function RegisterPage() {
         <p className="text-center text-sm text-muted">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={getLoginPath(returnTo)}
             className="font-semibold text-brand hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             Login

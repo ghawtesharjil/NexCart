@@ -1,19 +1,20 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
+
+from app.core.csrf import CSRF_COOKIE_NAME, create_csrf_token
 from app.core.dependencies import get_current_user
 from app.database import get_db
 from app.models import User
-from app.schemas import (
-    UserRegister,
-    UserResponse,
-    UserLogin,
-    TokenResponse
-)
+from app.schemas import UserLogin, UserRegister, UserResponse
 from app.core.security import (
+    ACCESS_TOKEN_COOKIE_NAME,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
     hash_password,
     verify_password,
-    create_access_token
+    create_access_token,
 )
 
 
@@ -76,14 +77,36 @@ def register_user(
 
     return new_user
 
+
+def _secure_cookie(request: Request) -> bool:
+    environment = os.getenv("APP_ENV", "development").strip().lower()
+    return (
+        request.url.scheme == "https"
+        or environment not in {"dev", "development", "local", "test"}
+    )
+
+
+def _set_csrf_cookie(response: Response, request: Request) -> None:
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=create_csrf_token(),
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=False,
+        secure=_secure_cookie(request),
+        samesite="lax",
+        path="/",
+    )
+
 @router.post(
     "/login",
-    response_model=TokenResponse,
+    response_model=UserResponse,
     status_code=status.HTTP_200_OK
 )
 def login_user(
     user_data: UserLogin,
-    db: Session = Depends(get_db)
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
 ):
     # Find user by email
     email = user_data.email.lower().strip()
@@ -100,7 +123,6 @@ def login_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
-            headers={"WWW-Authenticate": "Bearer"}
         )
 
     # Check whether account is active
@@ -110,7 +132,7 @@ def login_user(
             detail="Your account is inactive"
         )
 
-    # Generate JWT access token
+    # Generate a short-lived JWT that is only delivered in an HttpOnly cookie.
     access_token = create_access_token(
         data={
             "sub": str(user.id),
@@ -118,10 +140,47 @@ def login_user(
         }
     )
 
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE_NAME,
+        value=access_token,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=_secure_cookie(request),
+        samesite="lax",
+        path="/",
+    )
+    _set_csrf_cookie(response, request)
+    response.headers["Cache-Control"] = "no-store"
+    return user
+
+
+@router.get("/csrf")
+def issue_csrf_cookie(response: Response, request: Request):
+    _set_csrf_cookie(response, request)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "ok"}
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout_user(response: Response, request: Request):
+    secure = _secure_cookie(request)
+    for cookie_name, httponly in (
+        (ACCESS_TOKEN_COOKIE_NAME, True),
+        (CSRF_COOKIE_NAME, False),
+    ):
+        response.set_cookie(
+            key=cookie_name,
+            value="",
+            max_age=0,
+            expires=0,
+            httponly=httponly,
+            secure=secure,
+            samesite="lax",
+            path="/",
+        )
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
     
 @router.get(
     "/me",

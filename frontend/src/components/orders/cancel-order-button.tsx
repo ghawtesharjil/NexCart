@@ -17,7 +17,7 @@ export function CancelOrderButton({
   onRefreshOrder,
   order,
 }: CancelOrderButtonProps) {
-  const { accessToken, signOut, status, user } = useAuth();
+  const { sessionActive, signOut, status, user } = useAuth();
   const [isCancelling, setIsCancelling] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const requestInFlight = useRef(false);
@@ -39,7 +39,7 @@ export function CancelOrderButton({
     user?.role !== "customer" ||
     !user.is_active ||
     user.id !== order.user_id ||
-    !accessToken
+    !sessionActive
   ) {
     return null;
   }
@@ -48,7 +48,7 @@ export function CancelOrderButton({
     return null;
   }
 
-  const customerAccessToken = accessToken;
+  const customerAccessToken = sessionActive;
 
   async function handleCancelOrder() {
     if (

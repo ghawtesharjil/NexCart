@@ -44,14 +44,14 @@ function EditVendorProduct({ productId }: { productId: string }) {
   useEffect(() => {
     if (
       !validProductId ||
-      !auth.accessToken ||
+      !auth.sessionActive ||
       auth.status !== "authenticated"
     ) {
       return;
     }
 
     const controller = new AbortController();
-    void getMyProducts(auth.accessToken, controller.signal)
+    void getMyProducts(auth.sessionActive, controller.signal)
       .then((products) => {
         if (controller.signal.aborted) {
           return;
@@ -82,7 +82,7 @@ function EditVendorProduct({ productId }: { productId: string }) {
 
     return () => controller.abort();
   }, [
-    auth.accessToken,
+    auth.sessionActive,
     auth.status,
     parsedProductId,
     requestKey,
@@ -90,11 +90,11 @@ function EditVendorProduct({ productId }: { productId: string }) {
   ]);
 
   async function handleUpdate(product: ProductCreate) {
-    if (!auth.accessToken) {
+    if (!auth.sessionActive) {
       throw new Error("Your session is unavailable. Sign in again to continue.");
     }
 
-    return updateProduct(auth.accessToken, parsedProductId, product);
+    return updateProduct(auth.sessionActive, parsedProductId, product);
   }
 
   async function handleUploadImage(
@@ -102,12 +102,12 @@ function EditVendorProduct({ productId }: { productId: string }) {
     file: File,
     onUploadProgress: (percentage: number) => void,
   ) {
-    if (!auth.accessToken) {
+    if (!auth.sessionActive) {
       throw new Error("Your session is unavailable. Sign in again to continue.");
     }
 
     return uploadProductImage(
-      auth.accessToken,
+      auth.sessionActive,
       productId,
       file,
       onUploadProgress,
@@ -115,11 +115,11 @@ function EditVendorProduct({ productId }: { productId: string }) {
   }
 
   async function handleRemoveImage(productId: number) {
-    if (!auth.accessToken) {
+    if (!auth.sessionActive) {
       throw new Error("Your session is unavailable. Sign in again to continue.");
     }
 
-    return removeProductImage(auth.accessToken, productId);
+    return removeProductImage(auth.sessionActive, productId);
   }
 
   if (!validProductId) {

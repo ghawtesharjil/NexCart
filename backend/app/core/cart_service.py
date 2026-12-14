@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from app.core.pricing import delivery_fee_for_subtotal
 from app.models import Cart
 
 
@@ -22,9 +23,13 @@ def format_cart_response(cart: Cart) -> dict:
             }
         )
 
+    delivery_fee = delivery_fee_for_subtotal(total_amount)
+
     return {
         "id": cart.id,
         "user_id": cart.user_id,
         "items": items,
         "total_amount": total_amount,
+        "delivery_fee": delivery_fee,
+        "estimated_total_amount": total_amount + delivery_fee,
     }

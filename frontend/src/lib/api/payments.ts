@@ -27,7 +27,7 @@ function requirePaymentVerificationResponse(
 }
 
 export async function createPaymentOrder(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
 ): Promise<PaymentOrderResponse> {
   if (!Number.isSafeInteger(orderId) || orderId < 1) {
@@ -38,20 +38,20 @@ export async function createPaymentOrder(
     await apiClient.post<PaymentOrderResponse>(
       PAYMENT_ENDPOINTS.createOrder(orderId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function verifyPayment(
-  accessToken: string,
+  sessionActive: boolean,
   payload: PaymentVerificationRequest,
 ): Promise<PaymentVerificationResponse> {
   return requirePaymentVerificationResponse(
     await apiClient.post<PaymentVerificationResponse>(
       PAYMENT_ENDPOINTS.verify,
       payload,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }

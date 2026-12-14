@@ -541,6 +541,12 @@ class Order(Base):
         default=0,
         server_default=text("0"),
     )
+    delivery_fee = Column(
+        Numeric(10, 2),
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
     coupon_code = Column(String(32), nullable=True)
 
     status = Column(
@@ -633,6 +639,50 @@ class Order(Base):
     @property
     def refund(self):
         return self.refund_operation
+
+
+class RazorpayWebhookEvent(Base):
+    __tablename__ = "razorpay_webhook_events"
+    __table_args__ = (
+        Index(
+            "ix_razorpay_webhook_events_order",
+            "razorpay_order_id",
+        ),
+        Index(
+            "ix_razorpay_webhook_events_review",
+            "manual_review_required",
+            postgresql_where=text("manual_review_required = TRUE"),
+            sqlite_where=text("manual_review_required = 1"),
+        ),
+        Index(
+            "uq_razorpay_webhook_events_capture_payment",
+            "payment_id",
+            unique=True,
+            postgresql_where=text(
+                "payment_id IS NOT NULL AND event_type = 'payment.captured'"
+            ),
+            sqlite_where=text(
+                "payment_id IS NOT NULL AND event_type = 'payment.captured'"
+            ),
+        ),
+    )
+
+    event_id = Column(String(255), primary_key=True)
+    event_type = Column(String(80), nullable=False)
+    razorpay_order_id = Column(String(100), nullable=True)
+    payment_id = Column(String(100), nullable=True)
+    manual_review_required = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    review_reason = Column(Text, nullable=True)
+    received_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
 
 
 class OrderItem(Base):

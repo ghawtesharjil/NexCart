@@ -29,13 +29,13 @@ export async function getProductReviews(
 }
 
 export async function getMyProductReview(
-  accessToken: string,
+  sessionActive: boolean,
   productId: number,
   signal?: AbortSignal,
 ): Promise<ProductReview | null> {
   const response = await apiClient.get<ProductReview | null>(
     REVIEW_ENDPOINTS.mine(productId),
-    { accessToken, signal },
+    { sessionActive, signal },
   );
   if (response === undefined) {
     throw new Error("The review service returned an empty response.");
@@ -44,20 +44,20 @@ export async function getMyProductReview(
 }
 
 export async function createProductReview(
-  accessToken: string,
+  sessionActive: boolean,
   review: { product_id: number; rating: number; body: string },
 ): Promise<ProductReview> {
   return requireReview(
     await apiClient.post<ProductReview>(
       REVIEW_ENDPOINTS.create,
       review,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function updateProductReview(
-  accessToken: string,
+  sessionActive: boolean,
   reviewId: number,
   update: { rating?: number; body?: string },
 ): Promise<ProductReview> {
@@ -65,16 +65,16 @@ export async function updateProductReview(
     await apiClient.patch<ProductReview>(
       REVIEW_ENDPOINTS.byId(reviewId),
       update,
-      { accessToken },
+      { sessionActive },
     ),
   );
 }
 
 export async function deleteProductReview(
-  accessToken: string,
+  sessionActive: boolean,
   reviewId: number,
 ): Promise<void> {
   await apiClient.delete<void>(REVIEW_ENDPOINTS.byId(reviewId), {
-    accessToken,
+    sessionActive,
   });
 }

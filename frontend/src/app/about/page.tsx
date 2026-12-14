@@ -4,9 +4,9 @@ import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
 export const metadata: Metadata = {
-  title: "About NexCart | A marketplace in the making",
+  title: "About Sarvify | A marketplace in the making",
   description:
-    "Discover NexCart's mission to make online shopping more thoughtful and bring customers and independent sellers together.",
+    "Discover Sarvify's mission to make online shopping more thoughtful and bring customers and independent sellers together.",
 };
 
 const values = [
@@ -30,16 +30,16 @@ const values = [
 export default function AboutPage() {
   return (
       <main className="flex-1">
-        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#eef2e6] via-[#f8f7f2] to-[#f6e8dd] py-16 sm:py-24">
+        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#e6f7f9] via-[#f5f8fa] to-[#edf6fa] py-16 sm:py-24">
           <Container className="max-w-5xl">
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">
-              About NexCart
+              About Sarvify
             </p>
             <h1 className="mt-4 max-w-3xl font-editorial text-5xl font-normal tracking-tight text-foreground sm:text-7xl">
               A more thoughtful way to bring people and products together.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-muted">
-              NexCart is building a welcoming online marketplace where
+              Sarvify is building a welcoming online marketplace where
               customers can discover products and independent sellers can
               connect with the people who value them.
             </p>
@@ -60,7 +60,7 @@ export default function AboutPage() {
               <p>
                 Finding something useful should be easy, and discovering the
                 people and businesses behind it should feel just as natural.
-                NexCart began with that idea: make online shopping feel more
+                Sarvify began with that idea: make online shopping feel more
                 considered, while giving independent sellers room to grow.
               </p>
               <p>
@@ -116,23 +116,23 @@ export default function AboutPage() {
           </Container>
         </section>
 
-        <section className="bg-gradient-to-br from-[#1c4937] to-[#10281f] py-14 text-white sm:py-16">
+        <section className="bg-gradient-to-br from-[#007781] to-brand-ink py-14 text-white sm:py-16">
           <Container className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl">
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#8bd2a7]">
-                The NexCart marketplace
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#9ee8ef]">
+                The Sarvify marketplace
               </p>
               <h2 className="mt-3 font-editorial text-4xl font-normal tracking-tight sm:text-5xl">
                 A place for good finds and the people behind them.
               </h2>
               <p className="mt-4 leading-7 text-white/70">
-                Explore the storefront and discover what NexCart sellers have
+                Explore the storefront and discover what Sarvify sellers have
                 to offer.
               </p>
             </div>
             <Link
               href="/products"
-              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#14251e] transition hover:bg-[#e8f3ec] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-semibold text-brand-ink transition hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Explore products
               <span aria-hidden="true" className="ml-2">

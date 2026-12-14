@@ -289,13 +289,29 @@ export function CartDrawer() {
         {cart && cart.items.length > 0 ? (
           <footer className="grid gap-3 border-t border-border bg-soft/70 px-5 py-5">
             <div className="flex items-center justify-between gap-4">
-              <span className="font-medium">Cart total</span>
-              <span className="text-lg font-bold tabular-nums">
+              <span className="text-sm text-muted">Merchandise subtotal</span>
+              <span className="font-medium tabular-nums">
                 {formatCartAmount(cart.total_amount)}
               </span>
             </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm text-muted">Delivery</span>
+              <span className="font-medium tabular-nums">
+                {Number(cart.delivery_fee) === 0
+                  ? "Free"
+                  : formatCartAmount(cart.delivery_fee)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
+              <span className="font-semibold">Estimated total</span>
+              <span className="text-lg font-bold tabular-nums">
+                {formatCartAmount(cart.estimated_total_amount)}
+              </span>
+            </div>
             <p className="text-xs leading-5 text-muted">
-              Delivery, tax, and discounts are not included in this cart total.
+              All prices include applicable taxes. Delivery is ₹49 when the
+              merchandise subtotal before coupons is under ₹499, and free at
+              ₹499; coupons do not discount delivery.
             </p>
             <Link
               className="inline-flex min-h-12 items-center justify-center rounded-xl bg-conversion px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-conversion/20 transition-all duration-200 ease-out hover:bg-conversion-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"

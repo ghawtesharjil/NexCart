@@ -302,7 +302,9 @@ export function VendorDashboardWorkspace({
                 Orders by status
               </h3>
               <p className="mt-1 text-sm text-muted">
-                Order counts for the selected performance view
+                Order counts for the selected performance view. Status is
+                view-only for vendors; platform admins manage all fulfillment
+                transitions.
               </p>
             </div>
             <div aria-label="Orders by status" className="space-y-4">

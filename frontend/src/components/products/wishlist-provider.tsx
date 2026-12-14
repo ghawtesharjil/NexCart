@@ -188,7 +188,7 @@ function updateSummary(
 }
 
 interface WishlistSessionProps {
-  accessToken: string | null;
+  sessionActive: boolean;
   authStatus: AuthStatus;
   customerId: number | null;
   role: string | null;
@@ -197,7 +197,7 @@ interface WishlistSessionProps {
 }
 
 function WishlistSession({
-  accessToken,
+  sessionActive,
   authStatus,
   customerId,
   role,
@@ -220,12 +220,12 @@ function WishlistSession({
   customerIdRef.current = customerId;
 
   useEffect(() => {
-    if (customerId === null || !accessToken) {
+    if (customerId === null || !sessionActive) {
       return;
     }
 
     const activeCustomerId = customerId;
-    const token = accessToken;
+    const token = sessionActive;
     const controller = new AbortController();
     let active = true;
     const isCurrentSession = () =>
@@ -294,7 +294,7 @@ function WishlistSession({
       active = false;
       controller.abort();
     };
-  }, [accessToken, customerId, refreshVersion]);
+  }, [sessionActive, customerId, refreshVersion]);
 
   const readyCustomerId =
     customerState?.status === "ready" ? customerState.customerId : null;
@@ -302,7 +302,7 @@ function WishlistSession({
   useEffect(() => {
     if (
       customerId === null ||
-      !accessToken ||
+      !sessionActive ||
       readyCustomerId !== customerId ||
       preferencesStatus !== "ready"
     ) {
@@ -310,7 +310,7 @@ function WishlistSession({
     }
 
     const activeCustomerId = customerId;
-    const token = accessToken;
+    const token = sessionActive;
     const controller = new AbortController();
     let active = true;
     const isCurrentSession = () =>
@@ -500,7 +500,7 @@ function WishlistSession({
       controller.abort();
     };
   }, [
-    accessToken,
+    sessionActive,
     customerId,
     localWishlistIds,
     preferencesStatus,
@@ -515,7 +515,7 @@ function WishlistSession({
       : authStatus === "error"
         ? "error"
         : customerId !== null
-          ? !accessToken ||
+          ? !sessionActive ||
             customerState?.customerId !== customerId ||
             customerState.status === "loading"
             ? "loading"
@@ -603,7 +603,7 @@ function WishlistSession({
       if (
         status !== "ready" ||
         customerId === null ||
-        !accessToken ||
+        !sessionActive ||
         !customerState ||
         customerState.customerId !== customerId
       ) {
@@ -622,7 +622,7 @@ function WishlistSession({
       if (containingLists.length > 0) {
         const results = await Promise.allSettled(
           containingLists.map((list) =>
-            removeWishlistItem(accessToken, list.id, productId),
+            removeWishlistItem(sessionActive, list.id, productId),
           ),
         );
         if (customerIdRef.current !== customerId) {
@@ -668,7 +668,7 @@ function WishlistSession({
 
       try {
         const detail = await addWishlistItem(
-          accessToken,
+          sessionActive,
           defaultList.id,
           productId,
         );
@@ -690,7 +690,7 @@ function WishlistSession({
       }
     },
     [
-      accessToken,
+      sessionActive,
       customerId,
       customerState,
       error,
@@ -712,11 +712,11 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
-        const detail = await addWishlistItem(accessToken, wishlistId, productId);
+        const detail = await addWishlistItem(sessionActive, wishlistId, productId);
         if (customerIdRef.current !== customerId) {
           return { ok: false, message: "The active account has changed." };
         }
@@ -734,7 +734,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const removeProduct = useCallback(
@@ -748,11 +748,11 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
-        await removeWishlistItem(accessToken, wishlistId, productId);
+        await removeWishlistItem(sessionActive, wishlistId, productId);
         if (customerIdRef.current !== customerId) {
           return { ok: false, message: "The active account has changed." };
         }
@@ -780,7 +780,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const moveProduct = useCallback(
@@ -795,12 +795,12 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
         const detail = await moveWishlistItem(
-          accessToken,
+          sessionActive,
           sourceWishlistId,
           productId,
           targetWishlistId,
@@ -835,7 +835,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const createList = useCallback(
@@ -846,11 +846,11 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
-        const summary = await createWishlist(accessToken, name);
+        const summary = await createWishlist(sessionActive, name);
         setCustomerState((current) =>
           current?.customerId === customerId
             ? { ...current, error: null, lists: updateSummary(current.lists, summary) }
@@ -861,7 +861,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const renameList = useCallback(
@@ -875,11 +875,11 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
-        const summary = await renameWishlist(accessToken, wishlistId, name);
+        const summary = await renameWishlist(sessionActive, wishlistId, name);
         setCustomerState((current) =>
           current?.customerId === customerId
             ? { ...current, error: null, lists: updateSummary(current.lists, summary) }
@@ -890,7 +890,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const deleteList = useCallback(
@@ -901,11 +901,11 @@ function WishlistSession({
           message: "Wishlist items are syncing. Try again in a moment.",
         };
       }
-      if (status !== "ready" || customerId === null || !accessToken) {
+      if (status !== "ready" || customerId === null || !sessionActive) {
         return { ok: false, message: "Sign in with a customer account first." };
       }
       try {
-        await deleteWishlist(accessToken, wishlistId);
+        await deleteWishlist(sessionActive, wishlistId);
         setCustomerState((current) =>
           current?.customerId === customerId
             ? {
@@ -920,7 +920,7 @@ function WishlistSession({
         return handleServerError(error, customerId);
       }
     },
-    [accessToken, customerId, handleServerError, status, syncStatus],
+    [sessionActive, customerId, handleServerError, status, syncStatus],
   );
 
   const loadList = useCallback(
@@ -930,12 +930,12 @@ function WishlistSession({
       pageSize: number,
       signal?: AbortSignal,
     ): Promise<WishlistDetail> => {
-      if (status !== "ready" || !accessToken) {
+      if (status !== "ready" || !sessionActive) {
         throw new Error("Your account wishlist is not ready to load.");
       }
       try {
         return await getWishlist(
-          accessToken,
+          sessionActive,
           wishlistId,
           page,
           pageSize,
@@ -951,7 +951,7 @@ function WishlistSession({
         throw error;
       }
     },
-    [accessToken, customerId, handleServerError, status],
+    [sessionActive, customerId, handleServerError, status],
   );
 
   const refresh = useCallback(() => {
@@ -1100,7 +1100,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   return (
     <WishlistSession
       key={sessionKey}
-      accessToken={auth.accessToken}
+      sessionActive={auth.sessionActive}
       authStatus={auth.status}
       customerId={customerId}
       role={auth.user?.role ?? null}

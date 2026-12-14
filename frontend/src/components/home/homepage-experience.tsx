@@ -43,10 +43,10 @@ function CategoryTile({
   index: number;
 }) {
   const tileTone = [
-    "bg-[#e4efe5] text-brand",
-    "bg-[#f5e9dd] text-conversion",
-    "bg-[#edf0e3] text-[#626c3f]",
-    "bg-[#e8eef0] text-[#446c72]",
+    "bg-brand-soft text-brand",
+    "bg-conversion-soft text-conversion-dark",
+    "bg-[#eaf5f8] text-[#185d69]",
+    "bg-[#eef5f8] text-[#315d76]",
   ][index % 4];
 
   return (
@@ -89,14 +89,14 @@ function TrustHighlights() {
     {
       title: "Payments are verified",
       description:
-        "NexCart confirms payment status with Razorpay before marking an order paid.",
+        "Sarvify confirms payment status with Razorpay before marking an order paid.",
       icon: "✓",
     },
     {
       title: "Active sellers",
       description:
         "The public catalog includes listings from active, approved vendor accounts.",
-      icon: "N",
+      icon: "S",
     },
     {
       title: "Availability is checked",
@@ -145,9 +145,9 @@ function TrustHighlights() {
 
 function MarketplaceBanners() {
   return (
-    <section aria-label="Explore NexCart" className="py-12 sm:py-16">
+    <section aria-label="Explore Sarvify" className="py-12 sm:py-16">
       <Container className="grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-[2rem] border border-border/80 bg-gradient-to-br from-surface-raised to-[#f0f3e8] p-6 shadow-[0_18px_42px_-30px_rgba(25,38,30,0.4)] sm:p-8">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-[2rem] border border-border/80 bg-gradient-to-br from-surface-raised to-[#e6f7f9] p-6 shadow-[0_18px_42px_-30px_rgba(18,27,49,0.2)] sm:p-8">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand">
               For curious shoppers
@@ -156,7 +156,7 @@ function MarketplaceBanners() {
               Find a new everyday favourite.
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-muted">
-              Browse real listings from active NexCart sellers.
+              Browse real listings from active Sarvify sellers.
             </p>
           </div>
           <Link
@@ -169,13 +169,13 @@ function MarketplaceBanners() {
             </span>
           </Link>
         </div>
-        <div className="relative isolate flex flex-col items-start justify-between gap-6 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1c4937] to-[#10281f] p-6 text-white shadow-[0_18px_42px_-30px_rgba(25,38,30,0.55)] sm:p-8">
+        <div className="relative isolate flex flex-col items-start justify-between gap-6 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#007781] to-brand-ink p-6 text-white shadow-[0_18px_42px_-30px_rgba(18,27,49,0.55)] sm:p-8">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-emerald-300">
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#9ee8ef]">
               For independent sellers
             </p>
             <h2 className="mt-3 font-editorial text-3xl font-normal tracking-tight">
-              Bring your products to NexCart.
+              Bring your products to Sarvify.
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
               Create a vendor account and submit your profile for review.
@@ -353,7 +353,7 @@ export function HomepageExperience() {
       ) : null}
 
       <section
-        aria-label="Search NexCart products"
+        aria-label="Search Sarvify products"
         className="border-b border-border bg-surface py-5 sm:py-6"
       >
         <Container>
@@ -455,7 +455,7 @@ export function HomepageExperience() {
           ) : catalog.products.length === 0 ? (
             <EmptyState
               title="No products available yet"
-              description="Products from active, approved NexCart sellers will appear here."
+              description="Products from active, approved Sarvify sellers will appear here."
             />
           ) : (
             <>

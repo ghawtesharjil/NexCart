@@ -183,7 +183,7 @@ function StatCard({
 }
 
 export function AdminDashboard() {
-  const { accessToken, status: authStatus } = useAuth();
+  const { sessionActive, status: authStatus } = useAuth();
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [reloadVersion, setReloadVersion] = useState(0);
   const [vendors, setVendors] =
@@ -241,15 +241,15 @@ export function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    if (authStatus !== "authenticated" || !accessToken) {
+    if (authStatus !== "authenticated" || !sessionActive) {
       return;
     }
 
     const controller = new AbortController();
     void Promise.allSettled([
-      getAdminVendors(accessToken, controller.signal),
-      getMyProducts(accessToken, controller.signal),
-      getAdminOrders(accessToken, controller.signal),
+      getAdminVendors(sessionActive, controller.signal),
+      getMyProducts(sessionActive, controller.signal),
+      getAdminOrders(sessionActive, controller.signal),
     ]).then(([vendorResult, productResult, orderResult]) => {
       if (controller.signal.aborted) {
         return;
@@ -282,10 +282,10 @@ export function AdminDashboard() {
     });
 
     return () => controller.abort();
-  }, [accessToken, authStatus, reloadVersion]);
+  }, [sessionActive, authStatus, reloadVersion]);
 
   useEffect(() => {
-    if (authStatus !== "authenticated" || !accessToken) {
+    if (authStatus !== "authenticated" || !sessionActive) {
       return;
     }
 
@@ -293,7 +293,7 @@ export function AdminDashboard() {
     cleanupQueryVersionRef.current = requestVersion;
     const controller = new AbortController();
 
-    void getAdminCleanupJobs(accessToken, {
+    void getAdminCleanupJobs(sessionActive, {
       limit: CLEANUP_JOBS_PAGE_SIZE,
       offset: 0,
       status: cleanupFilter || undefined,
@@ -329,7 +329,7 @@ export function AdminDashboard() {
       cleanupPageRequestRef.current?.abort();
       cleanupPageRequestRef.current = null;
     };
-  }, [accessToken, authStatus, cleanupFilter, cleanupReloadVersion]);
+  }, [sessionActive, authStatus, cleanupFilter, cleanupReloadVersion]);
 
   const pendingVendorCount = useMemo(
     () =>
@@ -369,7 +369,7 @@ export function AdminDashboard() {
     vendor: AdminVendorResponse,
     decision: "approve" | "reject",
   ) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setVendorError("Your administrator session is no longer available.");
       return;
     }
@@ -388,7 +388,7 @@ export function AdminDashboard() {
     setVendorError(null);
     try {
       const updatedVendor = await decideAdminVendor(
-        accessToken,
+        sessionActive,
         vendor.id,
         decision,
       );
@@ -413,7 +413,7 @@ export function AdminDashboard() {
   }
 
   async function handleAdminRefund(order: OrderResponse) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setOrderError("Your administrator session is no longer available.");
       return;
     }
@@ -439,7 +439,7 @@ export function AdminDashboard() {
     setOrderNotice(null);
     setOrderError(null);
     try {
-      const refund = await createAdminRefund(accessToken, order.id);
+      const refund = await createAdminRefund(sessionActive, order.id);
       setRefundsByOrder((current) => ({
         ...current,
         [refund.order_id]: refund,
@@ -448,7 +448,7 @@ export function AdminDashboard() {
       try {
         setOrders({
           status: "ready",
-          data: await getAdminOrders(accessToken),
+          data: await getAdminOrders(sessionActive),
         });
       } catch (error) {
         setOrderError(
@@ -463,7 +463,7 @@ export function AdminDashboard() {
   }
 
   async function handleRefreshAdminRefund(orderId: number, refundId: number) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setOrderError("Your administrator session is no longer available.");
       return;
     }
@@ -472,7 +472,7 @@ export function AdminDashboard() {
     setOrderNotice(null);
     setOrderError(null);
     try {
-      const refund = await refreshAdminRefund(accessToken, refundId);
+      const refund = await refreshAdminRefund(sessionActive, refundId);
       setRefundsByOrder((current) => ({
         ...current,
         [refund.order_id]: refund,
@@ -481,7 +481,7 @@ export function AdminDashboard() {
       try {
         setOrders({
           status: "ready",
-          data: await getAdminOrders(accessToken),
+          data: await getAdminOrders(sessionActive),
         });
       } catch (error) {
         setOrderError(
@@ -496,7 +496,7 @@ export function AdminDashboard() {
   }
 
   async function handleOrderStatusUpdate(orderId: number) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setOrderError("Your administrator session is no longer available.");
       return;
     }
@@ -519,7 +519,7 @@ export function AdminDashboard() {
     setOrderNotice(null);
     setOrderError(null);
     try {
-      const updatedOrder = await updateAdminOrderStatus(accessToken, orderId, {
+      const updatedOrder = await updateAdminOrderStatus(sessionActive, orderId, {
         status: nextStatus,
       });
       setOrders((current) =>
@@ -546,7 +546,7 @@ export function AdminDashboard() {
 
   async function handleLoadMoreCleanupJobs() {
     if (
-      !accessToken ||
+      !sessionActive ||
       cleanupJobs.status !== "ready" ||
       !hasMoreCleanupJobs ||
       cleanupPageRequestRef.current
@@ -561,7 +561,7 @@ export function AdminDashboard() {
     setLoadingMoreJobs(true);
     setCleanupPaginationError(null);
     try {
-      const nextPage = await getAdminCleanupJobs(accessToken, {
+      const nextPage = await getAdminCleanupJobs(sessionActive, {
         limit: CLEANUP_JOBS_PAGE_SIZE,
         offset: requestOffset,
         status: cleanupFilter || undefined,
@@ -613,7 +613,7 @@ export function AdminDashboard() {
   }
 
   async function handleCleanupDetail(jobId: number) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setCleanupError("Your administrator session is no longer available.");
       return;
     }
@@ -625,7 +625,7 @@ export function AdminDashboard() {
     setLoadingCleanupDetailId(jobId);
     setCleanupError(null);
     try {
-      setSelectedCleanupJob(await getAdminCleanupJob(accessToken, jobId));
+      setSelectedCleanupJob(await getAdminCleanupJob(sessionActive, jobId));
     } catch (error) {
       setCleanupError(getAdminApiErrorMessage(error));
     } finally {
@@ -634,7 +634,7 @@ export function AdminDashboard() {
   }
 
   async function handleProcessDueCleanupJobs() {
-    if (!accessToken) {
+    if (!sessionActive) {
       setCleanupError("Your administrator session is no longer available.");
       return;
     }
@@ -651,7 +651,7 @@ export function AdminDashboard() {
     setCleanupError(null);
     try {
       const result: CleanupBatchResponse =
-        await retryAdminCleanupJobs(accessToken);
+        await retryAdminCleanupJobs(sessionActive);
       setCleanupNotice(
         `Cleanup batch finished: ${result.claimed} claimed, ${result.deleted} deleted, ${result.retrying} scheduled to retry, ${result.failed} failed, and ${result.deferred_referenced} deferred because the image is still referenced.`,
       );
@@ -667,7 +667,7 @@ export function AdminDashboard() {
   }
 
   async function handleRequeueCleanupJob(job: CleanupJobResponse) {
-    if (!accessToken) {
+    if (!sessionActive) {
       setCleanupError("Your administrator session is no longer available.");
       return;
     }
@@ -694,7 +694,7 @@ export function AdminDashboard() {
     setCleanupNotice(null);
     setCleanupError(null);
     try {
-      const updatedJob = await requeueAdminCleanupJob(accessToken, job.id);
+      const updatedJob = await requeueAdminCleanupJob(sessionActive, job.id);
       invalidateCleanupPagination();
       setSelectedCleanupJob(updatedJob);
       setCleanupJobs({ status: "loading" });

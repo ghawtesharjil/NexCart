@@ -22,6 +22,10 @@ import {
   getMyOrders,
   getOrderApiErrorMessage,
 } from "@/lib/api/orders";
+import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+} from "@/lib/auth/redirects";
 import { ApiError } from "@/lib/api/client";
 import type { OrderResponse } from "@/types/order";
 
@@ -34,7 +38,7 @@ type OrdersTab = "active" | "cancelled";
 
 export default function OrdersPage() {
   const {
-    accessToken,
+    sessionActive,
     sessionMessage,
     signOut,
     status: authStatus,
@@ -55,7 +59,7 @@ export default function OrdersPage() {
   const refreshSequenceRef = useRef(0);
 
   const refreshOrders = useCallback(async (cancelledOrder?: OrderResponse) => {
-    if (!accessToken || user?.role !== "customer") {
+    if (!sessionActive || user?.role !== "customer") {
       throw new Error("An authenticated customer session is required.");
     }
 
@@ -79,7 +83,7 @@ export default function OrdersPage() {
       });
     }
 
-    const orders = await getMyOrders(accessToken);
+    const orders = await getMyOrders(sessionActive);
     if (requestSequence !== refreshSequenceRef.current) {
       return;
     }
@@ -101,7 +105,7 @@ export default function OrdersPage() {
         `Order #${cancelledOrder.id} was cancelled successfully.`,
       );
     }
-  }, [accessToken, user]);
+  }, [sessionActive, user]);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     let nextTab: OrdersTab | null = null;
@@ -130,20 +134,20 @@ export default function OrdersPage() {
 
   useEffect(() => {
     if (authStatus === "unauthenticated") {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
     if (
       authStatus === "authenticated" &&
-      (user?.role !== "customer" || !accessToken)
+      (user?.role !== "customer" || !sessionActive)
     ) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
     if (
       authStatus !== "authenticated" ||
       user?.role !== "customer" ||
-      !accessToken
+      !sessionActive
     ) {
       return;
     }
@@ -151,7 +155,7 @@ export default function OrdersPage() {
     const controller = new AbortController();
     const requestCustomerId = user.id;
     const requestSequence = ++refreshSequenceRef.current;
-    void getMyOrders(accessToken, controller.signal)
+    void getMyOrders(sessionActive, controller.signal)
       .then((orders) => {
         if (
           !controller.signal.aborted &&
@@ -173,7 +177,7 @@ export default function OrdersPage() {
         }
         if (error instanceof ApiError && error.status === 401) {
           signOut();
-          router.replace("/login");
+          router.replace(getLoginPath(getCurrentPathWithQuery()));
           return;
         }
         setState({
@@ -184,7 +188,7 @@ export default function OrdersPage() {
       });
     return () => controller.abort();
   }, [
-    accessToken,
+    sessionActive,
     authStatus,
     reloadKey,
     router,
@@ -227,7 +231,7 @@ export default function OrdersPage() {
         <LoadingIndicator label="Redirecting to sign in..." />
       </Card>
     );
-  } else if (user?.role !== "customer" || !accessToken) {
+  } else if (user?.role !== "customer" || !sessionActive) {
     content = (
       <Card className="p-7 sm:p-10">
         <LoadingIndicator label="Redirecting to sign in..." />
@@ -323,7 +327,7 @@ export default function OrdersPage() {
   const showOrdersTabs =
     authStatus === "authenticated" &&
     user?.role === "customer" &&
-    Boolean(accessToken);
+    Boolean(sessionActive);
 
   return (
       <main className="flex-1 py-12 sm:py-16">
@@ -336,7 +340,7 @@ export default function OrdersPage() {
               My Orders
             </h1>
             <p className="mt-4 leading-7 text-muted">
-              Your order history, with status and item details returned by NexCart.
+              Your order history, with status and item details returned by Sarvify.
             </p>
           </div>
           {cancellationNotice ? (

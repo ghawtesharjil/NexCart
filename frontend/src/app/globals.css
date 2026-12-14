@@ -1,19 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8f7f2;
-  --foreground: #19261e;
-  --muted: #66736a;
-  --brand: #17624b;
-  --brand-dark: #104a38;
+  --background: #f5f8fa;
+  --foreground: #141b2d;
+  --muted: #596579;
+  --brand: #007781;
+  --brand-dark: #005f66;
   --brand-contrast: #ffffff;
-  --conversion: #c75d43;
-  --conversion-dark: #a8442e;
-  --surface: #fffefa;
-  --border: #e4e6dc;
-  --soft: #eef1e8;
-  --surface-raised: #fffefb;
-  --focus-ring: #17624b;
+  --brand-ink: #121b31;
+  --brand-accent: #00a7c2;
+  --brand-soft: #e6f7f9;
+  --conversion: #005d66;
+  --conversion-dark: #004a52;
+  --conversion-soft: #e7f5f6;
+  --surface: #ffffff;
+  --border: #e2e9ed;
+  --soft: #eef5f7;
+  --surface-raised: #ffffff;
+  --focus-ring: #007781;
   --success: #13875f;
   --success-soft: #e6f4eb;
   --warning: #d28a3a;
@@ -28,8 +32,12 @@
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-brand-contrast: var(--brand-contrast);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-soft: var(--brand-soft);
   --color-conversion: var(--conversion);
   --color-conversion-dark: var(--conversion-dark);
+  --color-conversion-soft: var(--conversion-soft);
   --color-surface: var(--surface);
   --color-border: var(--border);
   --color-soft: var(--soft);
@@ -53,12 +61,12 @@ body {
   background:
     radial-gradient(
       ellipse at 5% 0%,
-      rgb(213 229 211 / 48%),
+      rgb(191 235 239 / 48%),
       transparent 42rem
     ),
     radial-gradient(
       ellipse at 96% 14%,
-      rgb(246 224 205 / 32%),
+      rgb(216 230 246 / 28%),
       transparent 38rem
     ),
     var(--background);
@@ -72,7 +80,7 @@ body {
 }
 
 ::selection {
-  background: rgb(199 93 67 / 24%);
+  background: rgb(0 167 194 / 20%);
   color: var(--foreground);
 }
 

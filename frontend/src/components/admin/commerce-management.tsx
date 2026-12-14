@@ -110,7 +110,7 @@ function statusLabel(status: string): string {
 }
 
 export function CommerceManagement() {
-  const { accessToken, signOut, user } = useAuth();
+  const { sessionActive, signOut, user } = useAuth();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
   const [resource, setResource] = useState<{
@@ -140,15 +140,15 @@ export function CommerceManagement() {
   }, []);
 
   useEffect(() => {
-    if (!accessToken || adminId === null) {
+    if (!sessionActive || adminId === null) {
       return;
     }
 
     const controller = new AbortController();
     let active = true;
     void Promise.all([
-      getAdminCoupons(accessToken, controller.signal),
-      getAdminReturnRequests(accessToken, controller.signal),
+      getAdminCoupons(sessionActive, controller.signal),
+      getAdminReturnRequests(sessionActive, controller.signal),
     ])
       .then(([couponList, returnList]) => {
         if (active) {
@@ -176,11 +176,11 @@ export function CommerceManagement() {
       active = false;
       controller.abort();
     };
-  }, [accessToken, adminId, reloadVersion, requestKey, signOut]);
+  }, [sessionActive, adminId, reloadVersion, requestKey, signOut]);
 
   async function submitCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accessToken) {
+    if (!sessionActive) {
       setActionError("An administrator session is required.");
       return;
     }
@@ -199,8 +199,8 @@ export function CommerceManagement() {
         throw new Error("Percentage discounts cannot exceed 100.");
       }
       const updated = editingCouponId
-        ? await updateAdminCoupon(accessToken, editingCouponId, input)
-        : await createAdminCoupon(accessToken, input);
+        ? await updateAdminCoupon(sessionActive, editingCouponId, input)
+        : await createAdminCoupon(sessionActive, input);
       setCoupons((current) =>
         editingCouponId
           ? current.map((coupon) =>
@@ -227,7 +227,7 @@ export function CommerceManagement() {
   }
 
   async function toggleCoupon(coupon: Coupon) {
-    if (!accessToken) {
+    if (!sessionActive) {
       return;
     }
     setCouponAction(`coupon-${coupon.id}`);
@@ -235,7 +235,7 @@ export function CommerceManagement() {
     setNotice(null);
     try {
       const updated = await setAdminCouponActive(
-        accessToken,
+        sessionActive,
         coupon.id,
         !coupon.is_active,
       );
@@ -260,7 +260,7 @@ export function CommerceManagement() {
     request: ReturnRequest,
     decision: "approve" | "reject",
   ) {
-    if (!accessToken) {
+    if (!sessionActive) {
       return;
     }
     const rejectionReason = rejectionDrafts[request.id]?.trim();
@@ -273,7 +273,7 @@ export function CommerceManagement() {
     setNotice(null);
     try {
       const updated = await decideAdminReturnRequest(
-        accessToken,
+        sessionActive,
         request.id,
         decision,
         rejectionReason,
@@ -298,7 +298,7 @@ export function CommerceManagement() {
   }
 
   async function refreshRefund(request: ReturnRequest) {
-    if (!accessToken) {
+    if (!sessionActive) {
       return;
     }
     setReturnActionId(request.id);
@@ -306,7 +306,7 @@ export function CommerceManagement() {
     setNotice(null);
     try {
       const updated = await refreshAdminReturnRefund(
-        accessToken,
+        sessionActive,
         request.id,
       );
       setReturns((current) =>

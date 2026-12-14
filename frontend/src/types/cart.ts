@@ -21,4 +21,6 @@ export interface CartResponse {
   user_id: number;
   items: CartItemResponse[];
   total_amount: string;
+  delivery_fee: string;
+  estimated_total_amount: string;
 }

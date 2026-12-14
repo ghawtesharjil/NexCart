@@ -19,6 +19,10 @@ import {
   getOrderApiErrorMessage,
   getOrderById,
 } from "@/lib/api/orders";
+import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+} from "@/lib/auth/redirects";
 import type { OrderResponse } from "@/types/order";
 
 type OrderDetailsState =
@@ -48,7 +52,7 @@ function isValidOrderId(orderId: string): boolean {
 
 export function OrderDetails({ orderId }: { orderId: string }) {
   const {
-    accessToken,
+    sessionActive,
     sessionMessage,
     signOut,
     status: authStatus,
@@ -83,7 +87,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
     if (
       authStatus !== "authenticated" ||
       user?.role !== "customer" ||
-      !accessToken ||
+      !sessionActive ||
       parsedId === null
     ) {
       throw new Error("An authenticated customer session is required.");
@@ -99,7 +103,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
       });
     }
     const requestSequence = ++orderRequestSequence.current;
-    const refreshedOrder = await getOrderById(accessToken, parsedId);
+    const refreshedOrder = await getOrderById(sessionActive, parsedId);
 
     if (refreshedOrder.user_id !== customerId) {
       throw new Error("The returned order does not belong to this customer.");
@@ -116,7 +120,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
     });
     return refreshedOrder;
   }, [
-    accessToken,
+    sessionActive,
     authStatus,
     orderId,
     parsedId,
@@ -128,20 +132,20 @@ export function OrderDetails({ orderId }: { orderId: string }) {
       return;
     }
     if (authStatus === "unauthenticated" && !hasUnauthenticatedAcknowledgement) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
     if (
       authStatus === "authenticated" &&
-      (user?.role !== "customer" || !accessToken)
+      (user?.role !== "customer" || !sessionActive)
     ) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
     if (
       authStatus !== "authenticated" ||
       user?.role !== "customer" ||
-      !accessToken
+      !sessionActive
     ) {
       return;
     }
@@ -150,7 +154,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
     const requestCustomerId = user.id;
     const requestSequence = ++orderRequestSequence.current;
     let active = true;
-    void getOrderById(accessToken, parsedId, controller.signal)
+    void getOrderById(sessionActive, parsedId, controller.signal)
       .then((order) => {
         if (active && requestSequence === orderRequestSequence.current) {
           setState({
@@ -196,7 +200,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
       controller.abort();
     };
   }, [
-    accessToken,
+    sessionActive,
     authStatus,
     hasUnauthenticatedAcknowledgement,
     orderId,
@@ -286,7 +290,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
           </p>
         </div>
         <Link
-          href="/login"
+          href={getLoginPath(`/orders/${orderId}`)}
           className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           Sign in
@@ -304,7 +308,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
             role="status"
             className="rounded-xl border border-brand/20 bg-soft px-4 py-3 text-sm leading-6 text-foreground"
           >
-            Payment was confirmed by NexCart.
+            Payment was confirmed by Sarvify.
           </p>
         ) : null}
         {(!stateMatchesCurrentCustomer || state.status === "loading") &&
@@ -381,7 +385,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
         ) : null}
         {authStatus !== "authenticated" ? (
           <Link
-            href="/login"
+            href={getLoginPath(`/orders/${orderId}`)}
             className="text-sm font-semibold text-brand hover:text-brand-dark"
           >
             Sign in to view the latest order details

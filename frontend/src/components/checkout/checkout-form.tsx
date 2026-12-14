@@ -18,6 +18,10 @@ import {
   getOrderApiErrorMessage,
   isAmbiguousOrderSubmissionError,
 } from "@/lib/api/orders";
+import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+} from "@/lib/auth/redirects";
 import { validateCoupon } from "@/lib/api/coupons";
 import { formatCartAmount } from "@/lib/format-cart-amount";
 import { ApiError } from "@/lib/api/client";
@@ -51,8 +55,8 @@ export function CheckoutForm() {
   const orderCreated = useRef(false);
 
   async function handleApplyCoupon() {
-    if (!auth.accessToken || auth.user?.role !== "customer") {
-      router.replace("/login");
+    if (!auth.sessionActive || auth.user?.role !== "customer") {
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
 
@@ -66,13 +70,13 @@ export function CheckoutForm() {
     setCouponError(null);
     setCouponPreview(null);
     try {
-      const preview = await validateCoupon(auth.accessToken, code);
+      const preview = await validateCoupon(auth.sessionActive, code);
       setCouponCode(preview.code);
       setCouponPreview(preview);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         auth.signOut();
-        router.replace("/login");
+        router.replace(getLoginPath(getCurrentPathWithQuery()));
       } else {
         setCouponError(getOrderApiErrorMessage(error));
       }
@@ -89,11 +93,11 @@ export function CheckoutForm() {
     if (
       auth.status === "unauthenticated" ||
       (auth.status === "authenticated" &&
-        (auth.user?.role !== "customer" || !auth.accessToken))
+        (auth.user?.role !== "customer" || !auth.sessionActive))
     ) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
     }
-  }, [auth.accessToken, auth.status, auth.user?.role, router]);
+  }, [auth.sessionActive, auth.status, auth.user?.role, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,11 +119,11 @@ export function CheckoutForm() {
     setSubmissionError(null);
 
     if (
-      !auth.accessToken ||
+      !auth.sessionActive ||
       auth.user?.role !== "customer" ||
       !auth.user.is_active
     ) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
       return;
     }
 
@@ -137,7 +141,7 @@ export function CheckoutForm() {
     setSubmissionState("submitting");
 
     try {
-      const order = await createOrder(auth.accessToken, {
+      const order = await createOrder(auth.sessionActive, {
         shipping_address: normalizedAddress,
         coupon_code: couponPreview?.code ?? undefined,
       });
@@ -157,7 +161,7 @@ export function CheckoutForm() {
       if (error instanceof ApiError && error.status === 401) {
         submissionInFlight.current = false;
         auth.signOut();
-        router.replace("/login");
+        router.replace(getLoginPath(getCurrentPathWithQuery()));
         return;
       }
 
@@ -195,7 +199,7 @@ export function CheckoutForm() {
         <LoadingIndicator label="Redirecting to sign in..." />
       </Card>
     );
-  } else if (auth.user?.role !== "customer" || !auth.accessToken) {
+  } else if (auth.user?.role !== "customer" || !auth.sessionActive) {
     content = (
       <Card className="p-7 sm:p-10">
         <LoadingIndicator label="Redirecting to sign in..." />
@@ -255,6 +259,13 @@ export function CheckoutForm() {
       </div>
     );
   } else {
+    const subtotalAmount =
+      couponPreview?.subtotal_amount ?? cart.total_amount;
+    const discountAmount = couponPreview?.discount_amount ?? "0.00";
+    const deliveryFee = couponPreview?.delivery_fee ?? cart.delivery_fee;
+    const payableTotal =
+      couponPreview?.total_amount ?? cart.estimated_total_amount;
+
     content = (
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="p-5 sm:p-7">
@@ -417,45 +428,80 @@ export function CheckoutForm() {
               ) : null}
               {couponPreview ? (
                 <p className="text-sm font-medium text-brand" role="status">
-                  {couponPreview.code} applied. NexCart will revalidate the
+                  {couponPreview.code} applied. Sarvify will revalidate the
                   discount when you place the order.
                 </p>
               ) : null}
             </section>
 
             <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
+              <span className="text-sm text-muted">Merchandise subtotal</span>
               <span className="font-medium text-foreground">
-                {couponPreview ? "Subtotal" : "Cart total"}
-              </span>
-              <span className="text-xl font-semibold text-foreground">
-                {formatCartAmount(
-                  couponPreview?.subtotal_amount ?? cart.total_amount,
-                )}
+                {formatCartAmount(subtotalAmount)}
               </span>
             </div>
             {couponPreview ? (
-              <>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-muted">
-                    Coupon discount ({couponPreview.code})
-                  </span>
-                  <span className="font-medium text-brand">
-                    −{formatCartAmount(couponPreview.discount_amount)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
-                  <span className="font-semibold text-foreground">
-                    Estimated order total
-                  </span>
-                  <span className="text-xl font-semibold text-foreground">
-                    {formatCartAmount(couponPreview.total_amount)}
-                  </span>
-                </div>
-              </>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm text-muted">
+                  Coupon discount ({couponPreview.code})
+                </span>
+                <span className="font-medium text-brand">
+                  −{formatCartAmount(discountAmount)}
+                </span>
+              </div>
             ) : null}
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm text-muted">Delivery</span>
+              <span className="font-medium text-foreground">
+                {Number(deliveryFee) === 0
+                  ? "Free"
+                  : formatCartAmount(deliveryFee)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+              <span className="font-semibold text-foreground">
+                Payable total
+              </span>
+              <span className="text-xl font-semibold text-foreground">
+                {formatCartAmount(payableTotal)}
+              </span>
+            </div>
             <p className="text-xs leading-5 text-muted">
-              This is the cart total returned by NexCart. No additional fees
-              or discounts are included here.
+              All prices are inclusive of applicable taxes. Standard delivery
+              is ₹49 when the merchandise subtotal before coupons is under ₹499,
+              and free at ₹499 and above. Coupons apply to merchandise only.
+              The backend recalculates the final amount when you place the order.
+            </p>
+            <p className="text-xs leading-5 text-muted">
+              By continuing, you agree to our{" "}
+              <Link
+                className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+                href="/terms"
+              >
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link
+                className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+                href="/privacy"
+              >
+                Privacy Policy
+              </Link>
+              . Review our{" "}
+              <Link
+                className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+                href="/shipping"
+              >
+                Shipping &amp; Delivery
+              </Link>{" "}
+              and{" "}
+              <Link
+                className="font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+                href="/returns-policy"
+              >
+                Returns, Refunds &amp; Payments
+              </Link>
+              .
             </p>
             <Button
               className="w-full"

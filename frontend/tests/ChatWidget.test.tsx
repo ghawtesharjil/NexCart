@@ -16,7 +16,7 @@ import {
 vi.mock("next/link", () => ({ default: "a" }));
 vi.mock("@/components/auth/auth-provider", () => ({
   useAuth: () => ({
-    accessToken: "test-access-token",
+    sessionActive: true,
     signOut: vi.fn(),
     status: "authenticated",
     user: { id: 7, role: "customer" },
@@ -94,7 +94,7 @@ describe("ChatWidget", () => {
     expect(screen.getByText("Thinking...")).toBeTruthy();
     expect(screen.queryByRole("button", { name: prompt })).toBeNull();
     expect(sendGroundedChatMessage).toHaveBeenCalledWith(
-      "test-access-token",
+      true,
       { message: prompt, history: [] },
     );
 

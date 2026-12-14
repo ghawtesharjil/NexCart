@@ -42,15 +42,15 @@ function ApprovedVendorDashboard() {
   });
 
   useEffect(() => {
-    if (auth.status !== "authenticated" || !auth.accessToken) {
+    if (auth.status !== "authenticated" || !auth.sessionActive) {
       return;
     }
 
     const controller = new AbortController();
     void Promise.allSettled([
-      getMyVendorProfile(auth.accessToken, controller.signal),
-      getMyProducts(auth.accessToken, controller.signal),
-      getVendorOrders(auth.accessToken, controller.signal),
+      getMyVendorProfile(auth.sessionActive, controller.signal),
+      getMyProducts(auth.sessionActive, controller.signal),
+      getVendorOrders(auth.sessionActive, controller.signal),
     ]).then(([profileResult, productsResult, ordersResult]) => {
       if (controller.signal.aborted) {
         return;
@@ -95,7 +95,7 @@ function ApprovedVendorDashboard() {
     });
 
     return () => controller.abort();
-  }, [auth.accessToken, auth.status, reloadKey, router]);
+  }, [auth.sessionActive, auth.status, reloadKey, router]);
 
   return (
     <Container className="max-w-7xl">

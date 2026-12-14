@@ -1,6 +1,7 @@
 import { RoleGuard } from "@/components/auth/role-guard";
 import { ReturnsCenter } from "@/components/orders/returns-center";
 import { Container } from "@/components/ui/container";
+import Link from "next/link";
 
 export default function ReturnsPage() {
   return (
@@ -15,9 +16,17 @@ export default function ReturnsPage() {
               Returns and refunds
             </h1>
             <p className="mt-4 leading-7 text-muted">
-              Follow your return request and refund status. Approved requests
-              are refunded in full to the original payment method.
+              Follow your return request and refund status. Approved full-order
+              refunds go to the original payment method and are expected within
+              5–7 business days, subject to bank and payment-provider
+              processing times.
             </p>
+            <Link
+              className="mt-3 inline-flex text-sm font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+              href="/returns-policy"
+            >
+              Read the Returns, Refunds &amp; Payments Policy
+            </Link>
           </div>
           <ReturnsCenter />
         </RoleGuard>

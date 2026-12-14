@@ -50,6 +50,7 @@ export interface CouponValidation {
   code: string;
   subtotal_amount: string;
   discount_amount: string;
+  delivery_fee: string;
   total_amount: string;
 }
 

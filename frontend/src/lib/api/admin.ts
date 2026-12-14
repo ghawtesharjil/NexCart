@@ -32,12 +32,12 @@ function requireObject<T>(
 }
 
 export async function getAdminVendors(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<AdminVendorResponse[]> {
   return requireArray(
     await apiClient.get<AdminVendorResponse[]>(ADMIN_ENDPOINTS.vendors, {
-      accessToken,
+      sessionActive,
       signal,
     }),
     "vendor",
@@ -45,7 +45,7 @@ export async function getAdminVendors(
 }
 
 export async function decideAdminVendor(
-  accessToken: string,
+  sessionActive: boolean,
   vendorId: number,
   decision: "approve" | "reject",
 ): Promise<AdminVendorResponse> {
@@ -57,19 +57,19 @@ export async function decideAdminVendor(
     await apiClient.patch<AdminVendorResponse>(
       ADMIN_ENDPOINTS.vendorDecision(vendorId, decision),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
     "vendor",
   );
 }
 
 export async function getAdminOrders(
-  accessToken: string,
+  sessionActive: boolean,
   signal?: AbortSignal,
 ): Promise<OrderResponse[]> {
   return requireArray(
     await apiClient.get<OrderResponse[]>(ORDER_ENDPOINTS.adminAll, {
-      accessToken,
+      sessionActive,
       signal,
     }),
     "order",
@@ -77,7 +77,7 @@ export async function getAdminOrders(
 }
 
 export async function updateAdminOrderStatus(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
   update: OrderStatusUpdate,
 ): Promise<OrderResponse> {
@@ -89,14 +89,14 @@ export async function updateAdminOrderStatus(
     await apiClient.patch<OrderResponse>(
       ORDER_ENDPOINTS.adminStatus(orderId),
       update,
-      { accessToken },
+      { sessionActive },
     ),
     "order",
   );
 }
 
 export async function createAdminRefund(
-  accessToken: string,
+  sessionActive: boolean,
   orderId: number,
 ): Promise<AdminPaymentRefundResponse> {
   if (!Number.isSafeInteger(orderId) || orderId < 1) {
@@ -107,14 +107,14 @@ export async function createAdminRefund(
     await apiClient.post<AdminPaymentRefundResponse>(
       PAYMENT_ENDPOINTS.adminRefund(orderId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
     "refund",
   );
 }
 
 export async function refreshAdminRefund(
-  accessToken: string,
+  sessionActive: boolean,
   refundId: number,
 ): Promise<AdminPaymentRefundResponse> {
   if (!Number.isSafeInteger(refundId) || refundId < 1) {
@@ -125,14 +125,14 @@ export async function refreshAdminRefund(
     await apiClient.post<AdminPaymentRefundResponse>(
       PAYMENT_ENDPOINTS.adminRefreshRefund(refundId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
     "refund",
   );
 }
 
 export async function getAdminCleanupJobs(
-  accessToken: string,
+  sessionActive: boolean,
   options: {
     limit?: number;
     offset?: number;
@@ -162,14 +162,14 @@ export async function getAdminCleanupJobs(
   return requireArray(
     await apiClient.get<CleanupJobResponse[]>(
       `${ADMIN_ENDPOINTS.cleanupJobs}?${query.toString()}`,
-      { accessToken, signal },
+      { sessionActive, signal },
     ),
     "cleanup job",
   );
 }
 
 export async function getAdminCleanupJob(
-  accessToken: string,
+  sessionActive: boolean,
   jobId: number,
 ): Promise<CleanupJobResponse> {
   if (!Number.isSafeInteger(jobId) || jobId < 1) {
@@ -179,27 +179,27 @@ export async function getAdminCleanupJob(
   return requireObject(
     await apiClient.get<CleanupJobResponse>(
       ADMIN_ENDPOINTS.cleanupJob(jobId),
-      { accessToken },
+      { sessionActive },
     ),
     "cleanup job",
   );
 }
 
 export async function retryAdminCleanupJobs(
-  accessToken: string,
+  sessionActive: boolean,
 ): Promise<CleanupBatchResponse> {
   return requireObject(
     await apiClient.post<CleanupBatchResponse>(
       ADMIN_ENDPOINTS.retryCleanupJobs,
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
     "cleanup batch",
   );
 }
 
 export async function requeueAdminCleanupJob(
-  accessToken: string,
+  sessionActive: boolean,
   jobId: number,
 ): Promise<CleanupJobResponse> {
   if (!Number.isSafeInteger(jobId) || jobId < 1) {
@@ -210,7 +210,7 @@ export async function requeueAdminCleanupJob(
     await apiClient.post<CleanupJobResponse>(
       ADMIN_ENDPOINTS.requeueCleanupJob(jobId),
       undefined,
-      { accessToken },
+      { sessionActive },
     ),
     "cleanup job",
   );

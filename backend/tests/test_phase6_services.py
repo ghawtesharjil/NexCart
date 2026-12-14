@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.core import coupon_service, review_service, return_service
 from app.core.notification_service import unread_count
 from app.database import Base
+from app.core.pricing import delivery_fee_for_subtotal
 from app.models import (
     Cart,
     CartItem,
@@ -26,8 +27,13 @@ from app.models import (
 )
 from app.routes import orders as order_routes
 from app.routes import payments as payment_routes
+from app.routes import coupons as coupon_routes
 from app.routes import notifications as notification_routes
-from app.schemas import OrderCreate, PaymentVerificationRequest
+from app.schemas import (
+    CouponValidationRequest,
+    OrderCreate,
+    PaymentVerificationRequest,
+)
 
 
 class Phase6ServiceTests(unittest.TestCase):
@@ -255,7 +261,8 @@ class Phase6ServiceTests(unittest.TestCase):
             .one()
         )
         self.assertEqual(reservation.status, "reserved")
-        self.assertEqual(order.total_amount, Decimal("90.00"))
+        self.assertEqual(order.total_amount, Decimal("139.00"))
+        self.assertEqual(order.delivery_fee, Decimal("49.00"))
 
         order.razorpay_order_id = "order_phase6_payment"
         self.session.commit()
@@ -264,7 +271,7 @@ class Phase6ServiceTests(unittest.TestCase):
             "order_id": order.razorpay_order_id,
             "currency": "INR",
             "status": "captured",
-            "amount": 9000,
+            "amount": 13900,
         }
         with patch(
             "app.routes.payments.get_razorpay_client",
@@ -537,6 +544,47 @@ class Phase6ServiceTests(unittest.TestCase):
                 "currency": "INR",
                 "receipt": f"nexcart-{order.id}",
             }
+        )
+
+    def test_coupon_preview_keeps_free_delivery_threshold_pre_discount(self):
+        self.product.price = Decimal("500.00")
+        cart = Cart(user_id=self.customer.id)
+        self.session.add(cart)
+        self.session.flush()
+        self.session.add(
+            CartItem(
+                cart_id=cart.id,
+                product_id=self.product.id,
+                quantity=1,
+            )
+        )
+        coupon = self.add_coupon(
+            code="THRESHOLD10",
+            discount_type="percentage",
+            discount_value=Decimal("10.00"),
+            minimum_subtotal=Decimal("0.00"),
+        )
+        self.session.commit()
+
+        preview = coupon_routes.validate_coupon(
+            CouponValidationRequest(code=coupon.code),
+            self.session,
+            self.customer,
+        )
+
+        self.assertEqual(preview["subtotal_amount"], Decimal("500.00"))
+        self.assertEqual(preview["discount_amount"], Decimal("50.00"))
+        self.assertEqual(preview["delivery_fee"], Decimal("0.00"))
+        self.assertEqual(preview["total_amount"], Decimal("450.00"))
+
+    def test_delivery_fee_threshold_boundaries(self):
+        self.assertEqual(
+            delivery_fee_for_subtotal(Decimal("498.99")),
+            Decimal("49.00"),
+        )
+        self.assertEqual(
+            delivery_fee_for_subtotal(Decimal("499.00")),
+            Decimal("0.00"),
         )
 
     def test_payment_verification_checks_owner_signature_and_provider_fields(self):

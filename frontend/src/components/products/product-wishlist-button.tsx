@@ -106,7 +106,7 @@ export function ProductWishlistButton({
             ? error
             : status === "guest"
               ? "Wishlist changes are saved on this device only."
-              : "Wishlist changes are saved to your NexCart account.")}
+              : "Wishlist changes are saved to your Sarvify account.")}
       </span>
     </>
   );

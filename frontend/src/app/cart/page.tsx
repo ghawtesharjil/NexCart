@@ -17,6 +17,10 @@ import {
   getProductsByIds,
 } from "@/lib/api/products";
 import { formatCartAmount } from "@/lib/format-cart-amount";
+import {
+  getCurrentPathWithQuery,
+  getLoginPath,
+} from "@/lib/auth/redirects";
 import type { CartItemResponse } from "@/types/cart";
 import type { ProductResponse } from "@/types/product";
 
@@ -58,11 +62,11 @@ export default function CartPage() {
     if (
       auth.status === "unauthenticated" ||
       (auth.status === "authenticated" &&
-        (auth.user?.role !== "customer" || !auth.accessToken))
+        (auth.user?.role !== "customer" || !auth.sessionActive))
     ) {
-      router.replace("/login");
+      router.replace(getLoginPath(getCurrentPathWithQuery()));
     }
-  }, [auth.accessToken, auth.status, auth.user?.role, router]);
+  }, [auth.sessionActive, auth.status, auth.user?.role, router]);
 
   useEffect(() => {
     if (
@@ -181,7 +185,7 @@ export default function CartPage() {
       );
     }
 
-    if (auth.user?.role !== "customer" || !auth.accessToken) {
+    if (auth.user?.role !== "customer" || !auth.sessionActive) {
       return (
         <div className="flex min-h-64 items-center justify-center">
           <LoadingIndicator label="Redirecting to sign in..." />
@@ -355,17 +359,35 @@ export default function CartPage() {
               Cart summary
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Total calculated by the cart service.
+              Estimated total; coupon discounts are applied at checkout.
             </p>
           </div>
           <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
-            <span className="font-medium text-foreground">Total</span>
-            <span className="text-xl font-semibold text-foreground">
+            <span className="text-sm text-muted">Merchandise subtotal</span>
+            <span className="font-medium text-foreground">
               {formatCartAmount(cart.total_amount)}
             </span>
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm text-muted">Delivery</span>
+            <span className="font-medium text-foreground">
+              {Number(cart.delivery_fee) === 0
+                ? "Free"
+                : formatCartAmount(cart.delivery_fee)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+            <span className="font-semibold text-foreground">
+              Estimated total
+            </span>
+            <span className="text-xl font-semibold text-foreground">
+              {formatCartAmount(cart.estimated_total_amount)}
+            </span>
+          </div>
           <p className="text-xs leading-5 text-muted">
-            No delivery, tax, or discount amounts are included in this total.
+            All prices are inclusive of applicable taxes. Standard delivery is
+            ₹49 when the merchandise subtotal before coupons is under ₹499, and
+            free at ₹499 and above.
           </p>
           <Button
             disabled={isMutating}
