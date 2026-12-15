@@ -16,6 +16,7 @@ interface ProductImageProps {
   fit?: "cover" | "contain";
   sizes?: string;
   loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
   unoptimized?: boolean;
 }
 
@@ -26,6 +27,7 @@ export function ProductImage({
   fit = "cover",
   sizes = "100vw",
   loading,
+  fetchPriority,
   unoptimized = false,
 }: ProductImageProps) {
   const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function ProductImage({
               }
             }}
             onLoad={() => setLoadedImageUrl(visibleImageUrl)}
+            fetchPriority={fetchPriority}
             loading={loading}
             sizes={sizes}
             src={visibleImageUrl}

@@ -13,6 +13,7 @@ function contentSecurityPolicy(nonce: string): string {
     "'self'",
     "https://api.razorpay.com",
     "https://checkout.razorpay.com",
+    "https://lumberjack.razorpay.com",
   ];
 
   if (development) {

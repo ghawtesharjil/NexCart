@@ -16,7 +16,7 @@ export const PRODUCT_ENDPOINTS = {
   catalog: "/products/catalog",
   categories: "/products/categories",
   mine: "/products/my",
-  create: "/products/",
+  create: "/products",
   byId: (productId: number) => `/products/${productId}`,
   image: (productId: number) => `/products/${productId}/image`,
 } as const;
@@ -33,13 +33,13 @@ export const ADMIN_ENDPOINTS = {
 } as const;
 
 export const CART_ENDPOINTS = {
-  current: "/cart/",
+  current: "/cart",
   items: "/cart/items",
   itemById: (itemId: number) => `/cart/items/${itemId}`,
 } as const;
 
 export const WISHLIST_ENDPOINTS = {
-  lists: "/wishlists/",
+  lists: "/wishlists",
   list: (wishlistId: number) => `/wishlists/${wishlistId}`,
   items: (wishlistId: number) => `/wishlists/${wishlistId}/items`,
   item: (wishlistId: number, productId: number) =>
@@ -50,7 +50,7 @@ export const WISHLIST_ENDPOINTS = {
 } as const;
 
 export const ORDER_ENDPOINTS = {
-  create: "/orders/",
+  create: "/orders",
   mine: "/orders/my",
   byId: (orderId: number) => `/orders/${orderId}`,
   cancel: (orderId: number) => `/orders/${orderId}/cancel`,
@@ -85,7 +85,7 @@ export const COUPON_ENDPOINTS = {
 } as const;
 
 export const RETURN_ENDPOINTS = {
-  create: "/returns/",
+  create: "/returns",
   mine: "/returns/my",
   admin: "/returns/admin/all",
   decide: (requestId: number) => `/returns/admin/${requestId}`,

@@ -36,8 +36,17 @@ function AuthProbe() {
       <p>{auth.status}</p>
       <p>{String(auth.sessionActive)}</p>
       <p>{auth.user?.role}</p>
+      <p>{auth.user?.full_name}</p>
       <button onClick={auth.signOut} type="button">
         Sign out
+      </button>
+      <button
+        onClick={() =>
+          auth.updateProfile({ ...customer, full_name: "Updated Customer" })
+        }
+        type="button"
+      >
+        Update profile
       </button>
     </div>
   );
@@ -97,5 +106,18 @@ describe("AuthProvider cookie sessions", () => {
 
     expect(screen.getByText("unauthenticated")).toBeTruthy();
     expect(apiClient.post).toHaveBeenCalledWith(AUTH_ENDPOINTS.logout);
+  });
+
+  it("updates the active account profile from the saved server response", async () => {
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+    await screen.findByText("authenticated");
+
+    fireEvent.click(screen.getByRole("button", { name: "Update profile" }));
+
+    expect(screen.getByText("Updated Customer")).toBeTruthy();
   });
 });

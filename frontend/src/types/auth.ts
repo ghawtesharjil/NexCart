@@ -14,6 +14,10 @@ export interface UserLogin {
   password: string;
 }
 
+export interface UserProfileUpdate {
+  full_name: string;
+}
+
 export interface UserResponse {
   id: number;
   full_name: string;

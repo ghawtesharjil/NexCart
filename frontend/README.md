@@ -1,6 +1,6 @@
-# NexCart frontend
+# Sarvify frontend
 
-The NexCart frontend is a Next.js App Router application using TypeScript and Tailwind CSS v4. It has a shared responsive app shell and real integrations for customer authentication, product catalog/details, cart, checkout, Razorpay payment verification, customer orders, vendor onboarding/product management, and admin vendor/order/image-cleanup operations. It does not seed or display fake products.
+The Sarvify frontend is a Next.js App Router application using TypeScript and Tailwind CSS v4. It has a shared responsive app shell and integrations for cookie-based customer authentication, catalog search/details, cart, checkout, Razorpay verification, customer orders/returns, vendor onboarding/product management, admin operations, and authenticated shopping chat. It does not seed or display fake products.
 
 ## Local setup
 
@@ -8,22 +8,26 @@ From `frontend/`:
 
 ```powershell
 npm ci
-Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000`. To check the project:
+Open `http://localhost:3000`. Local development defaults the API rewrite target
+to `http://localhost:8000`. To override it, set `NEXT_PUBLIC_API_URL` in an
+ignored `.env.local` file, for example `http://127.0.0.1:8000`. To check the
+project:
 
 ```powershell
+npm test
 npm run lint
 npm run build
+npx tsc --noEmit
 ```
 
-`NEXT_PUBLIC_API_URL` in `.env.local` is the backend's public base URL.
-`.env.example` contains a local development value. Local development defaults
-to `http://localhost:8000`; production and other non-local builds require
-`NEXT_PUBLIC_API_URL` to be set explicitly to an HTTPS API URL. Localhost URLs
-are rejected outside `NODE_ENV=development` or `NODE_ENV=test`. The legacy
+`NEXT_PUBLIC_API_URL` is read by the Next.js server for same-origin `/api/*`
+rewrites; browser code calls `/api`, not the backend origin directly.
+Production and other non-local builds require `NEXT_PUBLIC_API_URL` to be set
+explicitly to an HTTPS API URL. Localhost URLs are rejected outside
+`NODE_ENV=development` or `NODE_ENV=test`. The legacy
 `NEXT_PUBLIC_API_BASE_URL` is accepted only as a local fallback; update
 deployments to `NEXT_PUBLIC_API_URL`. Next.js embeds `NEXT_PUBLIC_*` values in
 the browser bundle, so set the production value before building and rebuild
@@ -39,9 +43,10 @@ HTTPS frontend origins, for example
 `https://shop.example.com,https://admin.example.com`. Replace these
 placeholders with the actual deployment origins. Do not include paths,
 localhost origins, or wildcards. Missing CORS configuration outside local
-development fails at startup. The frontend sends Bearer JWTs in the
-`Authorization` header and does not use cross-origin cookies, so CORS
-credentials remain disabled.
+development fails at startup. Browser API calls normally use the same-origin
+Next.js rewrite and HttpOnly cookie session; the backend permits credentials
+only for explicitly configured exact origins when direct cross-origin access
+is needed.
 
 For a deployment preflight, set the backend variables in its runtime
 environment and check the parsed allowlist from `backend/`:
@@ -65,7 +70,11 @@ the requested method and headers.
 
 ## API client and types
 
-The centralized client is `src/lib/api/client.ts`. It supports JSON `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` requests, same-origin cookies, CSRF headers, empty responses, and a consistent `ApiError` with the HTTP status and API detail. It does not expose or store access tokens. Import the corresponding request/response interfaces from `src/types/`.
+The centralized client is `src/lib/api/client.ts`. It supports JSON `GET`,
+`POST`, `PUT`, `PATCH`, and `DELETE` requests, same-origin cookies, CSRF
+headers, empty responses, and a consistent `ApiError` with the HTTP status and
+API detail. It does not expose or store access tokens. Import the
+corresponding request/response interfaces from `src/types/`.
 
 Example using a documented endpoint:
 
@@ -82,16 +91,16 @@ The frontend calls the API through the same-origin `/api/*` rewrite, configured 
 
 ## Local AI support chat
 
-The authenticated chat widget is mounted in the shared application layout and calls the FastAPI `/api/chat` endpoint using the same-origin cookie session. Chat uses the local llama.cpp model configured by `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL`, and the optional `LOCAL_LLM_API_KEY` in the backend environment. The browser never calls the local model directly. Product retrieval, authenticated order/cart context, and return-policy context come from existing backend services; the model cannot execute SQL or perform state-changing actions. If the local model is unavailable, chat returns a safe error and does not contact a remote provider. Apply the existing chat-table migration before enabling chat in a deployment.
+The authenticated chat widget is mounted in the shared application layout and calls the FastAPI `/api/chat` endpoint using the same-origin cookie session. It provides a local llama.cpp assistant mode and a grounded product/policy mode that retrieves from `product_knowledge` with FastEmbed. The browser never calls a model directly. Chat can include authenticated order/cart context; it cannot execute SQL or perform state-changing actions. The app does not fall back to a hosted model. Apply the required chat-table migration and configure the local model before enabling the assistant mode in a deployment.
 
 ## Current gaps and integration limits
 
-- The catalog endpoint returns the full list and does not support server-side search, filters, sorting, or pagination.
-- Product details currently have one optional image and no variants, reviews, seller storefront, or comparison.
-- Wishlists, saved addresses, coupons, customer returns, tracking, and recommendations are not implemented in the frontend.
-- Vendor order processing/analytics and admin refund/user/catalog-management screens are not implemented. Some related backend routes exist; see the verified matrix.
-- The browser uses a same-origin API rewrite. Configure `NEXT_PUBLIC_API_URL` with the backend origin on the Next.js server and keep `CORS_ALLOWED_ORIGINS` as a comma-separated exact-origin allowlist for any direct cross-origin callers; credentials are enabled only with exact origins.
+- Catalog search, category/price/stock filters, sorting, and pagination use the server-backed catalog API. Managed category taxonomy and merchandising data are not available.
+- Product details use one optional image; product variants, a public seller storefront, and comparison are not implemented. Verified-purchase reviews are available.
+- Persistent wishlists, coupons, customer return requests, internal order-status history, and in-app notifications are implemented. Saved addresses, carrier tracking/ETAs, and personalized recommendations are not.
+- Vendor order views are read-only; vendor fulfillment and analytics are not implemented. Admin user management, general catalog moderation, and reporting remain gaps; see the verified API matrix.
+- Browser calls use the same-origin API rewrite. Configure `NEXT_PUBLIC_API_URL` on the Next.js server and keep `CORS_ALLOWED_ORIGINS` as an exact-origin allowlist for direct cross-origin callers.
 - Razorpay payment verification on the backend is authoritative. A browser checkout callback alone must not be treated as proof that an order is paid.
 - The app applies nonce-based CSP and baseline security headers. Review the external CSP allowlist whenever a script, API, or media host is added.
 
-See `docs/frontend-api-contract-matrix.md` for the route-by-route verified contract, `docs/frontend-feature-status.md` for current implementation status, and `docs/frontend-implementation-roadmap.md` for planned phases and dependencies.
+See `docs/frontend-api-contract-matrix.md` for the route-by-route verified contract, `docs/frontend-feature-status.md` for current implementation status, `docs/frontend-implementation-roadmap.md` for planned phases and dependencies, and `docs/release-checklist.md` for CI and pre-deployment gates.

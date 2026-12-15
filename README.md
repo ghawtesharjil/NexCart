@@ -84,8 +84,9 @@ Phase 5 wishlists and Phase 6 customer commerce each have an explicit SQL
 migration; application startup does not create their tables. Phase 6 does not
 depend on the wishlist tables. At Phase 6 implementation time, both migrations
 were unapplied. The wishlist migration was subsequently applied to
-`marketnest_db` during the wishlist API repair; the Phase 6 schema remains
-incomplete as described below.
+`marketnest_db` during the wishlist API repair. Subsequent local schema
+repairs are summarized below; this does not establish readiness of any
+deployment database.
 
 Before deploying either API, take and verify a database backup, inspect the
 target schema, and have an operator review the migration SQL. This repository
@@ -121,9 +122,15 @@ and their referenced tables existed. It created only the wishlist schema; no
 existing wishlist data was present to modify. The Phase 6
 `coupon_redemptions.status` column and
 `ck_orders_subtotal_discount_nonnegative` constraint were absent in the
-audited `marketnest_db` inspection. Do not infer the full Phase 6 migration is
-applied from table names or blindly rerun it: `CREATE TABLE IF NOT EXISTS` does
-not repair columns on pre-existing tables.
+read-only `marketnest_db` inspection at that time. Do not infer the full Phase
+6 migration is applied from table names or blindly rerun it:
+`CREATE TABLE IF NOT EXISTS` does not repair columns on pre-existing tables.
+
+**Local schema update (2026-12-15):** A subsequent read-only check confirmed
+`orders.delivery_fee`, `coupon_redemptions.status`, and
+`ck_orders_subtotal_discount_nonnegative` in the local `marketnest_db`.
+This is not evidence that staging or production is migrated; follow the
+operator-reviewed preflight and migration gates for each deployment target.
 
 The narrowly scoped
 `backend/migrations/2026_12_14_repair_phase6_coupon_schema.sql` repairs only
@@ -302,5 +309,6 @@ The repository includes an operational FastAPI backend and a Next.js storefront 
 - [Frontend feature status](docs/frontend-feature-status.md)
 - [Frontend API contract matrix](docs/frontend-api-contract-matrix.md)
 - [Frontend implementation roadmap](docs/frontend-implementation-roadmap.md)
+- [Release checklist and CI gates](docs/release-checklist.md)
 
 

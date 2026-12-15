@@ -166,7 +166,7 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
   if (status === "loading") {
     return (
       <Card className="p-5 sm:p-7">
-        <LoadingIndicator label="Loading tracking and return details..." />
+        <LoadingIndicator label="Loading order status and return details..." />
       </Card>
     );
   }
@@ -196,8 +196,12 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
       <Card className="grid gap-5 p-5 sm:p-7">
         <div>
           <h2 className="text-xl font-semibold text-foreground">
-            Order tracking
+            Order status
           </h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Updates show Sarvify&apos;s internal fulfillment stages. They do
+            not provide live carrier tracking or a delivery ETA.
+          </p>
           <p className="mt-1 text-sm text-muted">
             Current status:{" "}
             <span className="font-semibold capitalize text-foreground">
@@ -230,8 +234,8 @@ export function OrderActivity({ order }: { order: OrderResponse }) {
           </ol>
         ) : (
           <p className="text-sm leading-6 text-muted">
-            The current status is shown above. A transition timeline is not
-            available for this order yet.
+            The current status is shown above. Internal fulfillment history is
+            not available for this order yet.
           </p>
         )}
       </Card>

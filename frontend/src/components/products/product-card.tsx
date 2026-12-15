@@ -6,7 +6,13 @@ import { Card } from "@/components/ui/card";
 import { formatProductPrice } from "@/lib/format-product-price";
 import type { ProductResponse } from "@/types/product";
 
-export function ProductCard({ product }: { product: ProductResponse }) {
+export function ProductCard({
+  imageLoading = "lazy",
+  product,
+}: {
+  imageLoading?: "eager" | "lazy";
+  product: ProductResponse;
+}) {
   return (
     <Card className="group/card flex h-full flex-col overflow-hidden rounded-3xl border-border/80 bg-surface-raised shadow-[0_12px_30px_-24px_rgba(21,27,61,0.38)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-brand/35 hover:shadow-[0_24px_48px_-28px_rgba(21,27,61,0.42)]">
       <div className="relative">
@@ -18,6 +24,8 @@ export function ProductCard({ product }: { product: ProductResponse }) {
           <ProductImage
             alt={product.name}
             imageUrl={product.image_url}
+            fetchPriority={imageLoading === "eager" ? "high" : undefined}
+            loading={imageLoading}
             sizes="(min-width: 1536px) 25vw, (min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
             className="aspect-[4/5] w-full transition-transform duration-300 group-hover/card:scale-[1.04]"
           />

@@ -3,9 +3,11 @@ import type { ProductResponse } from "@/types/product";
 
 export function ProductGrid({
   label,
+  prioritizeFirstImage = false,
   products,
 }: {
   label: string;
+  prioritizeFirstImage?: boolean;
   products: ProductResponse[];
 }) {
   return (
@@ -13,9 +15,14 @@ export function ProductGrid({
       aria-label={label}
       className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:gap-6 2xl:grid-cols-4"
     >
-      {products.map((product) => (
+      {products.map((product, index) => (
         <li key={product.id}>
-          <ProductCard product={product} />
+          <ProductCard
+            imageLoading={
+              prioritizeFirstImage && index === 0 ? "eager" : "lazy"
+            }
+            product={product}
+          />
         </li>
       ))}
     </ul>

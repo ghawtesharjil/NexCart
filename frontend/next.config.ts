@@ -30,6 +30,22 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
+        source: "/api/cart",
+        destination: `${apiBaseUrl}/cart/`,
+      },
+      {
+        source: "/api/orders",
+        destination: `${apiBaseUrl}/orders/`,
+      },
+      {
+        source: "/api/returns",
+        destination: `${apiBaseUrl}/returns/`,
+      },
+      {
+        source: "/api/wishlists",
+        destination: `${apiBaseUrl}/wishlists/`,
+      },
+      {
         source: "/api/:path*",
         destination: `${apiBaseUrl}/:path*`,
       },

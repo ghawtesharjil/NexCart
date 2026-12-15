@@ -19,15 +19,15 @@ export default function ShippingPolicyPage() {
           calculated by Sarvify when the order is placed.
         </p>
       </PolicySection>
-      <PolicySection title="Delivery estimates and order updates">
+      <PolicySection title="Delivery updates and order status">
         <p>
-          Estimated delivery times depend on the destination address and
-          product availability. An estimate is confirmed after order placement;
-          delivery times are not guaranteed upfront.
+          Sarvify does not currently provide carrier tracking or a delivery ETA.
+          Order status in My Orders reflects Sarvify&apos;s internal fulfillment
+          stages and does not show live carrier movement.
         </p>
         <p>
-          You can check the order status and available updates in My Orders.
-          For help with a delayed shipment, include your order ID when emailing
+          You can check Order status and available updates in My Orders. For
+          help with an order, include your order ID when emailing
           support@sarvify.in.
         </p>
       </PolicySection>

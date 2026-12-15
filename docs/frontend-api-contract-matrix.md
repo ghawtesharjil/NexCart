@@ -1,4 +1,4 @@
-# NexCart frontend API contract matrix
+# Sarvify frontend API contract matrix
 
 **Verified against:** routers included by `backend/app/main.py`, route modules, schemas and frontend API wrappers. Browser requests use the same-origin `/api/*` Next.js rewrite. Authentication is a short-lived HttpOnly session cookie unless marked public; state-changing requests require the signed double-submit CSRF cookie in `X-CSRF-Token`. This matrix lists implemented routes only; feature requests are not API contracts.
 
@@ -24,6 +24,13 @@
 | `DELETE` | `/products/{product_id}` | Admin or owning approved vendor | Implemented; image cleanup is queued/attempted when relevant. |
 | `POST` | `/products/{product_id}/image` | Owning approved vendor | Implemented multipart upload; response includes product and nullable cleanup warning. |
 | `DELETE` | `/products/{product_id}/image` | Owning approved vendor | Implemented; response includes product and nullable cleanup warning. |
+
+## Shopping chat
+
+| Method | Path | Access | Frontend status / contract notes |
+|---|---|---|---|
+| `POST` | `/api/chat` | Active authenticated user | Implemented. Accepts chat messages; grounded mode uses FastEmbed and `product_knowledge`, while assistant mode returns a session ID and product context. Rate limited; honor `Retry-After` on `429`. |
+| `GET` | `/api/chat/history/{session_id}` | Session owner | Implemented. Returns the authenticated caller's stored chat history; another user's session is forbidden. |
 
 ## Vendor profile and admin image-cleanup operations
 
@@ -94,6 +101,7 @@ All routes below require an active customer cookie session and enforce list owne
 | `POST` | `/orders/{order_id}/cancel` | Customer (owner only) | Implemented; pending, unpaid, no-provider-order conditions enforced by backend. |
 | `POST` | `/payments/orders/{order_id}` | Customer (owner only) | Implemented. Creates/reuses Razorpay order; public test key ID is returned. |
 | `POST` | `/payments/verify` | Customer (owner only) | Implemented. Backend verifies signature/provider payment, amount, INR currency and captured status. |
+| `POST` | `/payments/webhooks/razorpay` | Razorpay signature | Implemented. Verifies the configured webhook signature, deduplicates event receipts, reconciles supported provider events, and marks ambiguous cases for manual review. |
 | `GET` | `/payments/refunds/my` | Customer | Frontend wrapper available; returns refund records for caller's orders. |
 
 Order responses additionally include `subtotal_amount`, `discount_amount`,
@@ -122,22 +130,22 @@ request is submitted.
 - Catalog filtering currently supports free-text search, exact category, price range, stock availability, sorting, pagination, and batches of product IDs. Faceted counts, structured taxonomy, and merchandising/ranking signals remain unavailable.
 - Vendor orders cannot be advanced by the vendor; only admin status update exists. There are no vendor analytics or return-management routes.
 - Admin routes do not provide customer listing/deactivation, category/brand/campaign management, general product moderation, or generic audit-log access. Refund and image-cleanup audit data are feature-specific.
-- Refund operations support one full INR refund per order. Phase 6 return approval invokes that existing flow; partial refunds and payment-provider webhooks remain unavailable.
+- Refund operations support one full INR refund per order. Phase 6 return approval invokes that existing flow; partial refunds remain unavailable. Signed Razorpay webhooks and a stale-order reconciliation script are implemented.
 - Product schemas have one optional image URL and no variant, brand, or structured category model. Phase 6 adds a separate verified-purchase review model.
-- Authentication has no refresh, server logout/revocation or cookie-session endpoint. Browser session storage is a frontend implementation detail and is not a backend cookie contract.
-- `backend/app/main.py` currently permits localhost CORS origins only. Production origins need explicit configuration.
+- Authentication uses HttpOnly cookie sessions and CSRF protection; there is no refresh-token rotation or early server-side revocation. Browser bearer tokens and `sessionStorage` are not used.
+- CORS credentials require explicit exact origins through `CORS_ALLOWED_ORIGINS`; the browser normally uses the same-origin Next.js rewrite.
 
 Do not call an absent route from the frontend or present local-only state as synchronized account data. Propose a backend/API/database change before implementing a feature that requires persistence or server-authoritative decisions.
 
 ## Phase 2 homepage and Phase 3 catalog integration
 
-The homepage, catalog, product cards, product detail, and device-local wishlist use typed frontend wrappers for `GET /products/catalog`, `GET /products/categories`, and `GET /products/{product_id}`. `GET /products` remains available for compatibility but is no longer used by discovery UI. Public product fields consumed by discovery are `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `image_url`. The API client uses the environment-configured `NEXT_PUBLIC_API_BASE_URL`; these public reads do not require authentication.
+The homepage, catalog, product cards, product detail, and wishlist use typed frontend wrappers for `GET /products/catalog`, `GET /products/categories`, and `GET /products/{product_id}`. `GET /products` remains available for compatibility but is no longer used by discovery UI. Public product fields consumed by discovery are `id`, `name`, `description`, `price`, `stock`, `category`, and nullable `image_url`. The API client uses the same-origin `/api` path, which Next.js rewrites to the server-configured `NEXT_PUBLIC_API_URL`; these public reads do not require authentication.
 
 Catalog search, category selection, price and stock filters, sorting, and pagination are URL-shareable and run server-side through `GET /products/catalog`. Search matches product name, category, and description; literal `%`, `_`, and backslash characters are escaped. Public visibility follows the existing active/approved-vendor eligibility query. The categories endpoint derives category counts from those same eligible listings. Product ID filters support efficient resolution of local wishlist and browsing-history IDs without downloading the full list.
 
 The following requested merchandising data is not present in the product schema or an API: original/list price and discount, ratings/reviews, sales/ranking signals, product creation dates, promotional campaigns, personalized recommendations, and structured category imagery. Accordingly, the homepage displays live catalog prices and stock only; it does not label products as deals, trending, bestsellers, new arrivals, or personalized recommendations. Its general discovery section is explicitly non-personalized.
 
-Wishlist and recently viewed state store product IDs only in this browser's local storage. There is no wishlist or recently viewed API/database model, account synchronization, or multiple-list contract. The UI identifies this limitation and resolves saved IDs against the current public catalog. No backend route was added or inferred for Phase 2.
+Recently viewed state stores product IDs only in this browser's local storage. Persistent account-owned wishlists are available through the customer routes above; wishlist items resolve against the current public catalog. Recently viewed synchronization remains unsupported.
 
 Phase 3 adds the two documented catalog routes and response schemas only. It does not add a category table, migration, ratings, discounts, brands, facets, or personalization data.
 
@@ -168,12 +176,15 @@ Phase 5 wishlist tables or migration
 `backend/migrations/2026_12_08_add_customer_wishlists.sql`.
 
 The repository has no Alembic configuration, migration runner or schema
-version ledger. Neither migration has been applied to the local PostgreSQL
-database. Before enabling these APIs in any environment, take and verify a
-database backup, inspect the current schema and migration history, review the
-SQL, and use an operator-controlled PostgreSQL-compatible connection string
-from the environment/secret manager. For the Phase 6 migration, the manual
-transactional command is:
+version ledger. The local `marketnest_db` development database has the Phase 5
+wishlist tables and selected Phase 6 schema repairs; a read-only check
+confirmed `orders.delivery_fee`, `coupon_redemptions.status`, and
+`ck_orders_subtotal_discount_nonnegative`. This is not evidence that a
+deployment database is migrated. Before enabling these APIs in any other
+environment, take and verify a database backup, inspect the schema, review the
+SQL, and use an operator-controlled PostgreSQL connection string from the
+environment/secret manager. The migration command for an environment that
+still requires the Phase 6 migration is:
 
 ```powershell
 psql "$env:MIGRATION_DATABASE_URL" --set ON_ERROR_STOP=on --single-transaction --file "backend\migrations\2026_12_08_add_phase6_customer_commerce.sql"
@@ -191,8 +202,8 @@ Coupon quota is reserved in the same transaction as order creation and counts
 against both global and per-customer limits. The reservation becomes a
 redemption only after captured payment is verified. A cancellable unpaid order
 releases its reservation; an order with a Razorpay order retains the reservation
-while payment may still complete. There is no automatic expiration or provider
-webhook, so pending provider orders can retain a quota slot until resolved.
+while payment may still complete. Pending provider orders can retain a quota
+slot until reconciled.
 Coupon admin responses report reservations separately from paid redemptions.
 Rejected return requests remain in history, while a partial unique constraint
 allows a replacement request during the remaining eligibility window.

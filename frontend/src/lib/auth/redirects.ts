@@ -1,6 +1,6 @@
 import type { UserRole } from "@/types/auth";
 
-const INTERNAL_ORIGIN = "https://nexcart.invalid";
+const INTERNAL_ORIGIN = "https://sarvify.invalid";
 const CUSTOMER_PATHS = [
   "/",
   "/products",

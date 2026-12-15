@@ -28,6 +28,7 @@ interface AuthContextValue {
   accountUnavailable: boolean;
   signIn: () => Promise<UserResponse>;
   signOut: () => void;
+  updateProfile: (profile: UserResponse) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -140,6 +141,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const updateProfile = useCallback(
+    (profile: UserResponse) => {
+      if (!user || profile.id !== user.id || profile.role !== user.role) {
+        throw new Error("The updated profile does not match the active account.");
+      }
+      setUser(profile);
+    },
+    [user],
+  );
+
   const value = useMemo(
     () => ({
       sessionActive: status === "authenticated",
@@ -149,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountUnavailable,
       signIn,
       signOut,
+      updateProfile,
     }),
     [
       accountUnavailable,
@@ -156,6 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       status,
+      updateProfile,
       user,
     ],
   );

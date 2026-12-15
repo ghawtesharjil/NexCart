@@ -505,7 +505,11 @@ export function ProductCatalog({ initialState }: ProductCatalogProps) {
               </Button>
             </div>
           ) : response && response.items.length > 0 ? (
-            <ProductGrid label="Catalog products" products={response.items} />
+            <ProductGrid
+              label="Catalog products"
+              prioritizeFirstImage
+              products={response.items}
+            />
           ) : (
             <EmptyState
               title={

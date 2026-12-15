@@ -46,6 +46,24 @@ describe("customer policy routes and links", () => {
     ).toBe("mailto:support@sarvify.in");
   });
 
+  it("does not promise carrier tracking or an unverified delivery estimate", () => {
+    render(<ShippingPolicyPage />);
+
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Delivery updates and order status",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/does not currently provide carrier tracking or a delivery ETA/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/internal fulfillment stages and does not show live carrier movement/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/estimated delivery times depend/i)).toBeNull();
+  });
+
   it("shows policy review links on signup without requiring a checkbox", () => {
     render(<RegisterPage />);
 

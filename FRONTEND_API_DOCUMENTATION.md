@@ -1,4 +1,4 @@
-# NexCart Backend API — Frontend Integration Reference
+# Sarvify Backend API — Frontend Integration Reference
 
 This document describes the FastAPI implementation currently registered by `backend/app/main.py` and its route modules. It is not a specification of planned features. Browser requests use the same-origin frontend `/api/*` rewrite to reach backend paths.
 
@@ -22,6 +22,8 @@ This document describes the FastAPI implementation currently registered by `back
 | Service | GET | `/` | Public |
 | Service | GET | `/health` | Public |
 | Service | GET | `/ready` | Public |
+| Products | GET | `/products/catalog` | Public |
+| Products | GET | `/products/categories` | Public |
 | Authentication | POST | `/auth/register` | Public |
 | Authentication | GET | `/auth/csrf` | Public |
 | Authentication | POST | `/auth/login` | Public |
@@ -51,6 +53,9 @@ This document describes the FastAPI implementation currently registered by `back
 | Orders | PATCH | `/orders/admin/{order_id}/status` | Admin |
 | Payments | POST | `/payments/orders/{order_id}` | Customer (own order) |
 | Payments | POST | `/payments/verify` | Customer (own order) |
+| Payments | POST | `/payments/webhooks/razorpay` | Razorpay signature |
+| Chat | POST | `/api/chat` | Active authenticated user |
+| Chat | GET | `/api/chat/history/{session_id}` | Session owner |
 | Admin | GET | `/admin/vendors` | Admin |
 | Admin | GET | `/admin/vendors/{vendor_id}` | Admin |
 | Admin | PATCH | `/admin/vendors/{vendor_id}/approve` | Admin |
@@ -74,7 +79,7 @@ Public; no request body.
 
 ```json
 {
-  "message": "Welcome to NexCart E-Commerce API",
+  "message": "Welcome to Sarvify E-Commerce API",
   "status": "Running successfully"
 }
 ```
@@ -444,11 +449,11 @@ When setting status to `"cancelled"`, the admin route locks and rechecks the ord
 
 ## Razorpay payments
 
-Both routes require the customer role and restrict lookup to the caller's order. During development and testing, use Razorpay **TEST MODE credentials only**. The backend fails closed with `503 {"detail":"Razorpay TEST MODE is not configured"}` if the key ID is missing, is not prefixed with `rzp_test_`, or the key secret is missing. This check applies to payment-order creation and verification; the frontend check is an additional safeguard, not the security boundary. Razorpay credentials are read from backend environment configuration and are not part of frontend requests. The test key ID is intentionally returned for checkout initialization; the Key Secret must remain backend-only and must never be sent to the frontend.
+The customer routes require the customer role and restrict lookup to the caller's order. During development and testing, use Razorpay **TEST MODE credentials only**. The backend fails closed with `503 {"detail":"Razorpay TEST MODE is not configured"}` if the key ID is missing, is not prefixed with `rzp_test_`, or the key secret is missing. This check applies to payment-order creation and verification; the frontend check is an additional safeguard, not the security boundary. Razorpay credentials are read from backend environment configuration and are not part of frontend requests. The test key ID is intentionally returned for checkout initialization; the Key Secret must remain backend-only and must never be sent to the frontend.
 
 ### `POST /payments/orders/{order_id}`
 
-No request body. Creates a Razorpay order for the caller's pending NexCart order, or reuses its previously recorded Razorpay order ID. Fulfillment and payment statuses must both be `"pending"`. Amount is computed from the order total in paise and currency is INR.
+No request body. Creates a Razorpay order for the caller's pending Sarvify order, or reuses its previously recorded Razorpay order ID. Fulfillment and payment statuses must both be `"pending"`. Amount is computed from the order total in paise and currency is INR.
 
 Success `200 PaymentOrderResponse`:
 
@@ -462,7 +467,7 @@ Success `200 PaymentOrderResponse`:
 }
 ```
 
-Errors: missing/other customer's order `404 {"detail":"Order not found"}`; non-pending fulfillment or payment status `409`; already paid or non-positive amount `400`; missing or non-test Razorpay configuration `503 {"detail":"Razorpay TEST MODE is not configured"}`; Razorpay order creation failure `502 {"detail":"Unable to create Razorpay order"}`. If the provider creates an order but the database commit fails, the API returns `502` and the provider order may remain orphaned; a retry may create another provider order. No provider reconciliation or idempotency operation is implemented. The key ID is publishable checkout configuration, not the secret.
+Errors: missing/other customer's order `404 {"detail":"Order not found"}`; non-pending fulfillment or payment status `409`; already paid or non-positive amount `400`; missing or non-test Razorpay configuration `503 {"detail":"Razorpay TEST MODE is not configured"}`; Razorpay order creation failure `502 {"detail":"Unable to create Razorpay order"}`. A previously recorded provider order is reused. If the provider creates an order but the database commit fails, the API returns `502` and the provider order may remain orphaned; a retry may create another provider order. There is no request idempotency key. The key ID is publishable checkout configuration, not the secret.
 
 ### `POST /payments/verify`
 
@@ -493,11 +498,25 @@ Errors: order not found `404`; non-pending fulfillment or payment status `409`; 
 
 Order cancellation, Razorpay order creation, payment verification, and admin status updates synchronize on the local order row. Provider-order creation rechecks the pending order while holding its lock until the returned provider order ID is committed; customer and admin cancellation reject orders with a recorded Razorpay order ID. Verification checks the provider response first, then locks and rechecks current fulfillment status, payment status, ownership, and provider-order matching before marking it paid.
 
-The frontend handles Razorpay Checkout's documented `payment.failed` event as a failure of that attempt only. It does not mark the NexCart order paid or clear its provider order ID; closing Checkout or retrying does not itself make the order cancellable. Razorpay's TEST MODE card flow may display a mock bank authentication/OTP step; this screen is controlled by the selected payment method and Razorpay Checkout, not by NexCart. See [Razorpay Standard Checkout integration](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and [Razorpay test card details](https://razorpay.com/docs/payments/payments/test-card-details/).
+The frontend handles Razorpay Checkout's documented `payment.failed` event as a failure of that attempt only. It does not mark the Sarvify order paid or clear its provider order ID; closing Checkout or retrying does not itself make the order cancellable. Razorpay's TEST MODE card flow may display a mock bank authentication/OTP step; this screen is controlled by the selected payment method and Razorpay Checkout, not by Sarvify. See [Razorpay Standard Checkout integration](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and [Razorpay test card details](https://razorpay.com/docs/payments/payments/test-card-details/).
 
-**Race limitation:** Database locking cannot prevent a customer from completing a Razorpay Checkout that was already open. An unpaid order with a saved Razorpay order ID cannot be cancelled or advanced to fulfillment by the current customer/admin workflows; verification still rechecks the pending state before marking it paid. No automatic refund or provider reconciliation operation is implemented or claimed here.
+**Race limitation:** Database locking cannot prevent a customer from completing a Razorpay Checkout that was already open. An unpaid order with a saved Razorpay order ID cannot be cancelled or advanced to fulfillment by the current customer/admin workflows; verification still rechecks the pending state before marking it paid. Signed webhooks and the reconciliation script handle provider updates; mismatches and late captures can require manual review/refund.
 
-**Not implemented:** No Razorpay webhook or request idempotency is implemented. Payment state changes only through this client-driven verification endpoint; do not treat the browser callback alone as proof of payment.
+### `POST /payments/webhooks/razorpay`
+
+Provider callback; it does not use a browser session or CSRF token. Configure the
+public callback URL in Razorpay and set the matching `RAZORPAY_WEBHOOK_SECRET`
+in the backend environment. The backend verifies the raw request body against
+`X-Razorpay-Signature`, requires `X-Razorpay-Event-Id`, and stores event receipts
+to deduplicate retries. `payment.captured`, `payment.failed`, and `order.paid`
+are reconciled against the local Razorpay order ID, amount, and INR currency.
+Other well-formed events are recorded without changing payment state. Events
+that cannot safely reconcile are marked for manual review. A duplicate receipt
+returns `{"status":"duplicate"}`.
+
+The separate `backend/app/scripts/reconcile_razorpay_orders.py` command can
+reconcile stale provider orders. Do not treat a browser Checkout callback as
+proof of payment; verify through the backend.
 
 ## Admin vendor management
 
@@ -519,7 +538,19 @@ No body. Requires the vendor to have submitted a profile. Returns updated `Admin
 
 No body. Also requires a profile. Returns updated `AdminVendorResponse`; missing vendor `404`, missing profile `400` with the same profile detail, already rejected `409 {"detail":"Vendor is already rejected"}`.
 
-**Admin scope gap:** No admin customer management, account deactivation, category management, transaction/reporting, product moderation, or user listing endpoints are present in the registered routes.
+**Admin scope gap:** No admin customer management, account deactivation, managed category/campaign management, transaction/reporting, product moderation, or general user listing endpoints are present in the registered routes.
+
+## Shopping chat
+
+The authenticated chat router is mounted at `/api/chat`. `POST /api/chat`
+accepts chat messages and returns either a grounded reply with `sources_used`,
+or an assistant response with a session ID and product context, depending on
+the request mode. The grounded mode retrieves product/policy documents from
+`product_knowledge` with FastEmbed; it does not call an external paid LLM.
+`GET /api/chat/history/{session_id}` returns messages only to the owning
+authenticated user. Requests are rate-limited; callers should honor
+`Retry-After` on `429`. Chat content is not a substitute for verified order or
+payment status.
 
 ## Database model overview
 
@@ -537,16 +568,16 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 - **CORS:** The backend enables credentials only with comma-separated exact origins from `CORS_ALLOWED_ORIGINS`; wildcards and URL paths are rejected. The browser normally uses the same-origin `/api/*` frontend rewrite.
 - **Base URL:** Next.js reads `NEXT_PUBLIC_API_URL` on the server to rewrite same-origin `/api/*` requests to the backend. Local development uses `http://127.0.0.1:8000`; configure an environment-specific upstream API URL before deployment.
-- **Current frontend:** Customer authentication, catalog, cart, checkout, customer order history/details/cancellation, Razorpay Checkout, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route-complete matrix and feature-status document linked above.
+- **Current frontend:** Customer authentication, catalog, cart, checkout, customer order/return history, Razorpay Checkout, shopping chat, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route matrix and feature-status document linked above.
 - **Session handling:** The frontend sends same-origin cookies and the CSRF header automatically. Access JWTs are HttpOnly, SameSite=Lax, and Secure outside local development/when using HTTPS. There is no refresh-token rotation; expired sessions require signing in again.
-- **Security headers:** Next.js sets a nonce-based Content Security Policy and baseline frame, MIME, referrer, permissions, and production HSTS headers. The CSP explicitly allows only same-origin API, Cloudinary media, and Razorpay checkout integrations.
+- **Security headers:** Next.js sets a nonce-based Content Security Policy and baseline frame, MIME, referrer, permissions, and production HSTS headers. The CSP allowlists same-origin API, Cloudinary media, Razorpay checkout/API endpoints, and Razorpay telemetry at `lumberjack.razorpay.com`.
 - **Errors:** Parse FastAPI JSON `detail`; validation errors use the framework's `422` detail-array format. Role/access failures use `403`.
-- **Catalog:** The public product catalog is available through `GET /products`; individual product lookup is available through `GET /products/{product_id}`.
+- **Catalog:** Public discovery uses `GET /products/catalog` and `GET /products/categories`; legacy `GET /products` remains available, and individual product lookup uses `GET /products/{product_id}`.
 - **Authentication details:** Registration creates customers/vendors only. Admin accounts must be provisioned outside the public API; `backend/create_admin.py` is an interactive setup script.
-- **Payment flow:** Create the NexCart order first, then request a Razorpay order, use the returned public key/order/amount with Razorpay Checkout, and submit all verification fields to `/payments/verify`. The server expects a captured INR payment with the exact order amount.
+- **Payment flow:** Create the Sarvify order first, then request a Razorpay order, use the returned public key/order/amount with Razorpay Checkout, and submit all verification fields to `/payments/verify`. The server expects a captured INR payment with the exact order amount; signed webhook events and the reconciliation command also update/review provider state.
 - **Operational setup:** Backend requires database and JWT configuration at startup; Razorpay credentials are required for payment operations. Configure these only in the backend environment, never in frontend code. Values are intentionally omitted here.
-- **Not implemented in routes:** Categories APIs, vendor fulfillment/status mutation, guest-cart merging, saved addresses, payment webhooks, and admin user/reporting APIs.
+- **Not implemented in routes:** Vendor fulfillment/status mutation, guest-cart merging, saved addresses, and admin user/reporting APIs.
 
 ## Integration readiness
 
-The frontend can integrate the implemented authentication, public product catalog and individual product lookup, product management, vendor profiles/approval, customer cart and order operations, admin vendor/order management, and Razorpay flow. Configure the backend origin and the deployed frontend's CORS origin for production. Payment state still depends on client-driven verification; no webhook route is implemented.
+The frontend can integrate the implemented authentication, public product catalog and individual product lookup, product management, vendor profiles/approval, customer cart and order operations, shopping chat, admin vendor/order management, and Razorpay flow. Configure the backend origin and the deployed frontend's exact CORS origin for production. Payment state must be verified by the backend; signed webhooks and the reconciliation command supplement the customer verification flow.

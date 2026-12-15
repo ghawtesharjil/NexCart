@@ -1,4 +1,4 @@
-# NexCart Phase 5/6 PostgreSQL schema reconciliation
+# Sarvify Phase 5/6 PostgreSQL schema reconciliation
 
 ## Corrected migration execution requirements
 
