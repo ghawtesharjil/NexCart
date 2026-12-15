@@ -62,11 +62,11 @@ class WishlistRouteContractTests(unittest.TestCase):
 
     def test_openapi_exposes_the_persistent_wishlist_contract(self):
         paths = app.openapi()["paths"]
-        self.assertIn("/wishlists/", paths)
+        self.assertIn("/wishlists", paths)
         self.assertIn("/wishlists/merge", paths)
         self.assertIn("/wishlists/{wishlist_id}/items/{product_id}/move", paths)
-        self.assertIn("get", paths["/wishlists/"])
-        self.assertIn("post", paths["/wishlists/"])
+        self.assertIn("get", paths["/wishlists"])
+        self.assertIn("post", paths["/wishlists"])
 
 
 class WishlistRouteIntegrationTests(unittest.TestCase):

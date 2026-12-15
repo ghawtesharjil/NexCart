@@ -58,6 +58,18 @@ class AuthCookieSessionTests(unittest.TestCase):
         self.session.close()
         self.engine.dispose()
 
+    def test_login_openapi_documents_required_csrf_header(self):
+        operation = self.app.openapi()["paths"]["/auth/login"]["post"]
+        csrf_parameter = next(
+            parameter
+            for parameter in operation["parameters"]
+            if parameter["name"] == CSRF_HEADER_NAME
+        )
+
+        self.assertEqual(csrf_parameter["in"], "header")
+        self.assertTrue(csrf_parameter["required"])
+        self.assertIn("/auth/csrf", operation["description"])
+
     def test_login_sets_http_only_cookie_and_cookie_authenticates_profile(self):
         with patch.dict(os.environ, {"APP_ENV": "test"}), TestClient(self.app) as client:
             csrf_response = client.get("/auth/csrf")
@@ -161,6 +173,99 @@ class AuthCookieSessionTests(unittest.TestCase):
 
             webhook = client.post("/payments/webhooks/razorpay")
             self.assertEqual(webhook.status_code, 200)
+
+    def test_customer_can_update_name_with_csrf_but_not_role_or_email(self):
+        with patch.dict(os.environ, {"APP_ENV": "test"}), TestClient(self.app) as client:
+            client.get("/auth/csrf")
+            csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": self.user.email,
+                    "password": "correct horse battery",
+                },
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            self.assertEqual(login.status_code, 200)
+
+            missing_csrf = client.patch(
+                "/auth/me",
+                json={"full_name": "Updated Customer"},
+            )
+            self.assertEqual(missing_csrf.status_code, 403)
+
+            csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+            updated = client.patch(
+                "/auth/me",
+                json={"full_name": "  Updated Customer  "},
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.json()["full_name"], "Updated Customer")
+            self.assertEqual(updated.json()["email"], self.user.email)
+            self.assertEqual(updated.json()["role"], "customer")
+
+            saved_user = self.session.get(User, self.user.id)
+            self.assertEqual(saved_user.full_name, "Updated Customer")
+
+    def test_profile_update_rejects_invalid_fields_and_non_customers(self):
+        with patch.dict(os.environ, {"APP_ENV": "test"}), TestClient(self.app) as client:
+            client.get("/auth/csrf")
+            csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+            unauthorized = client.patch(
+                "/auth/me",
+                json={"full_name": "Unauthenticated"},
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            self.assertEqual(unauthorized.status_code, 401)
+
+            client.post(
+                "/auth/login",
+                json={
+                    "email": self.user.email,
+                    "password": "correct horse battery",
+                },
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+
+            blank_name = client.patch(
+                "/auth/me",
+                json={"full_name": "  "},
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            self.assertEqual(blank_name.status_code, 422)
+
+            invalid_field = client.patch(
+                "/auth/me",
+                json={"full_name": "Allowed Name", "role": "admin"},
+                headers={CSRF_HEADER_NAME: csrf_token},
+            )
+            self.assertEqual(invalid_field.status_code, 422)
+
+            vendor = User(
+                full_name="Vendor",
+                email=f"vendor-{uuid4().hex}@example.com",
+                hashed_password=security.hash_password("correct horse battery"),
+                role="vendor",
+                is_active=True,
+                vendor_status="pending",
+            )
+            self.session.add(vendor)
+            self.session.commit()
+            with TestClient(self.app) as vendor_client:
+                vendor_client.get("/auth/csrf")
+                vendor_csrf = vendor_client.cookies.get(CSRF_COOKIE_NAME)
+                vendor_client.cookies.set(
+                    ACCESS_TOKEN_COOKIE_NAME,
+                    security.create_access_token({"sub": str(vendor.id)}),
+                )
+                forbidden = vendor_client.patch(
+                    "/auth/me",
+                    json={"full_name": "Vendor Updated"},
+                    headers={CSRF_HEADER_NAME: vendor_csrf},
+                )
+            self.assertEqual(forbidden.status_code, 403)
 
     def test_production_cookies_are_secure(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}), TestClient(self.app) as client:

@@ -47,7 +47,7 @@ def enqueue_product_image_cleanup(
     public_id: str,
 ) -> ProductImageCleanup:
     if not public_id.startswith(f"{PRODUCT_IMAGE_FOLDER}/"):
-        raise ValueError("Only NexCart product image IDs can be queued.")
+        raise ValueError("Only Sarvify product image IDs can be queued.")
 
     values = {
         "public_id": public_id,

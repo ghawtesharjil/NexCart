@@ -166,6 +166,20 @@ class UserLogin(BaseModel):
     password: str
 
 
+class CustomerProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(min_length=1, max_length=150)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Name must not be blank.")
+        return normalized
+
+
 # -----------------------------
 # Vendor Profile Schemas
 # -----------------------------

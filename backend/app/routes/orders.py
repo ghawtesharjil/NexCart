@@ -63,9 +63,15 @@ FULFILLMENT_STATUSES = {"processing", "shipped", "delivered"}
 # --------------------------------
 
 @router.post(
+    "",
+    response_model=OrderResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
     "/",
     response_model=OrderResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
 )
 def create_order(
     order_data: OrderCreate,

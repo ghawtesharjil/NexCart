@@ -166,9 +166,15 @@ def _schedule_product_embedding_sync(
 
 # 1. Create a product
 @router.post(
+    "",
+    response_model=ProductResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
     "/",
     response_model=ProductResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
 )
 def create_product(
     product: ProductCreate,

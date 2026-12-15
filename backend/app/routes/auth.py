@@ -1,14 +1,31 @@
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy.orm import Session
 
-from app.core.csrf import CSRF_COOKIE_NAME, create_csrf_token
-from app.core.dependencies import get_current_user
+from app.core.csrf import (
+    CSRF_COOKIE_NAME,
+    CSRF_HEADER_NAME,
+    create_csrf_token,
+)
+from app.core.dependencies import get_current_customer, get_current_user
 from app.database import get_db
 from app.models import User
-from app.schemas import UserLogin, UserRegister, UserResponse
+from app.schemas import (
+    CustomerProfileUpdate,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+)
 from app.core.security import (
     ACCESS_TOKEN_COOKIE_NAME,
     ACCESS_TOKEN_EXPIRE_MINUTES,
@@ -100,13 +117,26 @@ def _set_csrf_cookie(response: Response, request: Request) -> None:
 @router.post(
     "/login",
     response_model=UserResponse,
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
+    description=(
+        "Before calling this endpoint, request GET /auth/csrf. Send the "
+        "resulting sarvify_csrf cookie and copy its value into the "
+        "X-CSRF-Token header. Swagger users can copy the cookie value from "
+        "their browser storage after executing GET /auth/csrf."
+    ),
 )
 def login_user(
     user_data: UserLogin,
     response: Response,
     request: Request,
     db: Session = Depends(get_db),
+    _csrf_token: str = Header(
+        ...,
+        alias=CSRF_HEADER_NAME,
+        description=(
+            "Must match the signed sarvify_csrf cookie issued by GET /auth/csrf."
+        ),
+    ),
 ):
     # Find user by email
     email = user_data.email.lower().strip()
@@ -154,7 +184,13 @@ def login_user(
     return user
 
 
-@router.get("/csrf")
+@router.get(
+    "/csrf",
+    description=(
+        "Issues the signed sarvify_csrf cookie. For POST, PUT, PATCH, and "
+        "DELETE requests, send the same cookie value in the X-CSRF-Token header."
+    ),
+)
 def issue_csrf_cookie(response: Response, request: Request):
     _set_csrf_cookie(response, request)
     response.headers["Cache-Control"] = "no-store"
@@ -189,4 +225,16 @@ def logout_user(response: Response, request: Request):
 def get_my_profile(
     current_user: User = Depends(get_current_user)
 ):
+    return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_my_profile(
+    profile_data: CustomerProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_customer),
+):
+    current_user.full_name = profile_data.full_name
+    db.commit()
+    db.refresh(current_user)
     return current_user

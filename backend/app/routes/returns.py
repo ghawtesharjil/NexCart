@@ -17,9 +17,15 @@ router = APIRouter(prefix="/returns", tags=["Returns"])
 
 
 @router.post(
+    "",
+    response_model=ReturnRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
     "/",
     response_model=ReturnRequestResponse,
     status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
 )
 def create_return_request(
     payload: ReturnRequestCreate,

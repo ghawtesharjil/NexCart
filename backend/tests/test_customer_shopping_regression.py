@@ -190,6 +190,30 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
         self.session.refresh(self.product)
         self.assertEqual(self.product.stock, 3)
 
+    def test_checkout_api_accepts_no_trailing_slash(self):
+        cart_routes.add_to_cart(
+            CartItemAdd(product_id=self.product.id, quantity=1),
+            self.session,
+            self.customer,
+        )
+        app = FastAPI()
+        app.include_router(order_routes.router)
+        app.dependency_overrides[get_current_user] = lambda: self.customer
+        app.dependency_overrides[get_db] = lambda: self.session
+
+        with patch("app.routes.orders.sync_product_knowledge"):
+            with TestClient(app, follow_redirects=False) as client:
+                response = client.post(
+                    "/orders",
+                    json={
+                        "shipping_address": "1 Regression Road, Test City",
+                    },
+                )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["user_id"], self.customer.id)
+        self.assertEqual(len(response.json()["items"]), 1)
+
     def test_delivery_is_free_at_threshold_and_razorpay_uses_persisted_total(self):
         self.product.price = Decimal("499.00")
         self.session.commit()

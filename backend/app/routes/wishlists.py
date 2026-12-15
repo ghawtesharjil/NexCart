@@ -39,8 +39,13 @@ def merge_guest_wishlist(
 
 
 @router.get(
+    "",
+    response_model=list[WishlistSummaryResponse],
+)
+@router.get(
     "/",
     response_model=list[WishlistSummaryResponse],
+    include_in_schema=False,
 )
 def list_wishlists(
     db: Session = Depends(get_db),
@@ -50,9 +55,15 @@ def list_wishlists(
 
 
 @router.post(
+    "",
+    response_model=WishlistSummaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
     "/",
     response_model=WishlistSummaryResponse,
     status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
 )
 def create_wishlist(
     payload: WishlistCreateRequest,

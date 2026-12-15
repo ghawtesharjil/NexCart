@@ -269,7 +269,7 @@ class Phase6RouteContractTests(unittest.TestCase):
             "/reviews/{review_id}",
             "/coupons/validate",
             "/admin/coupons",
-            "/returns/",
+            "/returns",
             "/returns/my",
             "/returns/admin/all",
             "/notifications/my",

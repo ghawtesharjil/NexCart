@@ -63,8 +63,8 @@ Base.metadata.create_all(
 
 # Initialize FastAPI application
 app = FastAPI(
-    title="NexCart API",
-    description="Backend API for the E-Commerce Website",
+    title="Sarvify API",
+    description="Backend API for Sarvify",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -92,7 +92,7 @@ app.include_router(health.router)
 @app.get("/")
 def home():
     return {
-        "message": "Welcome to NexCart E-Commerce API",
+        "message": "Welcome to Sarvify E-Commerce API",
         "status": "Running successfully"
     }
 

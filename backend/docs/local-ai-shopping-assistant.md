@@ -114,7 +114,7 @@ The verified alias is `Qwen3.5-4B-Q4_K_M`. The server must remain bound to
 `127.0.0.1`; do not bind it to `0.0.0.0` or a LAN address. The model and log
 paths above are runtime configuration, not application-code defaults.
 
-## Start NexCart
+## Start the Sarvify backend
 
 Start the backend from `D:\Ecommerce-Webiste\backend` with the application's
 approved database configuration:

@@ -1,10 +1,13 @@
 # Semantic product search
 
-NexCart stores local text embeddings in `public.product_embeddings`; existing
-product records remain the source of product names, descriptions, categories,
-prices, stock, and visibility. The chat route sends matching public product
-records as context to the local assistant. The model cannot issue SQL or access private
-products or customer data.
+Sarvify's separately feature-flagged catalog semantic search stores text
+embeddings in `public.product_embeddings`; existing product records remain
+the source of product names, descriptions, categories, prices, stock, and
+visibility. The grounded chat mode uses the separate `product_knowledge`
+index with `BAAI/bge-small-en-v1.5` FastEmbed vectors. The local assistant mode
+can also retrieve public products through this semantic-search service. Neither
+mode can issue arbitrary SQL or access private products or another customer's
+data.
 
 ## Dependencies and model
 

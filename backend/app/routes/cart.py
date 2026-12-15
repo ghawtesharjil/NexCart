@@ -78,8 +78,13 @@ def lock_customer_cart(
 # -----------------------------
 
 @router.get(
+    "",
+    response_model=CartResponse,
+)
+@router.get(
     "/",
-    response_model=CartResponse
+    response_model=CartResponse,
+    include_in_schema=False,
 )
 def get_cart(
     db: Session = Depends(get_db),

@@ -1,4 +1,4 @@
-    -- Additive Phase 5/6 reconciliation for the audited NexCart schema.
+    -- Additive Phase 5/6 reconciliation for the audited Sarvify schema.
     -- Run each invocation as one standalone transaction batch. Do not run
     -- statement-by-statement with implicit commits. A schema-only NO invocation
     -- may be followed by a separate YES invocation only after provenance approval.

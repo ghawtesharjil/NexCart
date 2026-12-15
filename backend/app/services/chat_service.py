@@ -290,8 +290,8 @@ def generate_grounded_response(
     normalized_message = " ".join(message.split())
     if is_small_talk(normalized_message):
         if re.match(r"^(?:thanks?|thank\s+you)\b", normalized_message, re.I):
-            return "You're welcome! I can help with products or your NexCart account.", 0
-        return "Hi! I can help you find products or navigate your NexCart account.", 0
+            return "You're welcome! I can help with products or your Sarvify account.", 0
+        return "Hi! I can help you find products or navigate your Sarvify account.", 0
 
     expected_type = _expected_document_type(normalized_message)
     is_browse = expected_type == "product" and _is_browse_query(normalized_message)
