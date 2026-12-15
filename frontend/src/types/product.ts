@@ -7,11 +7,11 @@ export interface ProductCreate {
 }
 
 export interface ProductUpdate {
-  name?: string | null;
+  name?: string;
   description?: string | null;
-  price?: number | null;
-  stock?: number | null;
-  category?: string | null;
+  price?: number;
+  stock?: number;
+  category?: string;
 }
 
 export interface ProductResponse extends Omit<ProductCreate, "price"> {

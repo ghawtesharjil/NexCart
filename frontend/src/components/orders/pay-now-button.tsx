@@ -282,9 +282,12 @@ export function PayNowButton({
         return;
       }
 
-      if (!paymentOrder.razorpay_key_id.startsWith("rzp_test_")) {
+      if (
+        !paymentOrder.razorpay_key_id.startsWith("rzp_test_") &&
+        !paymentOrder.razorpay_key_id.startsWith("rzp_live_")
+      ) {
         throw new Error(
-          "Checkout was blocked because the backend did not return a Razorpay TEST MODE key.",
+          "Checkout was blocked because the backend returned an unsupported Razorpay key ID.",
         );
       }
 

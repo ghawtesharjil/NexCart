@@ -1,8 +1,10 @@
 import unittest
+from decimal import Decimal
 from uuid import uuid4
 
 from fastapi import HTTPException
 from fastapi import BackgroundTasks
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -66,6 +68,33 @@ class ProductManagementRegressionTests(unittest.TestCase):
         self.session.commit()
         self.session.refresh(product)
         return product
+
+    def test_product_schemas_match_database_bounds_and_nullability(self):
+        valid_product = ProductCreate(
+            name="P" * 150,
+            price=Decimal("99999999.99"),
+            stock=0,
+            category="C" * 100,
+        )
+        self.assertEqual(len(valid_product.name), 150)
+        self.assertEqual(valid_product.price, Decimal("99999999.99"))
+
+        invalid_payloads = (
+            {"name": "P" * 151, "price": 1, "category": "Category"},
+            {"name": "Product", "price": 1, "category": "C" * 101},
+            {"name": "Product", "price": Decimal("100000000"), "category": "Category"},
+            {"name": "Product", "price": Decimal("1.001"), "category": "Category"},
+            {"name": " ", "price": 1, "category": "Category"},
+        )
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload), self.assertRaises(ValidationError):
+                ProductCreate(**payload)
+
+        for field in ("name", "price", "stock", "category"):
+            with self.subTest(field=field), self.assertRaises(ValidationError):
+                ProductUpdate(**{field: None})
+
+        self.assertIsNone(ProductUpdate(description=None).description)
 
     def test_vendor_product_crud_is_owner_scoped(self):
         created = products.create_product(

@@ -2,6 +2,8 @@
 -- Run in one transaction. If redemption rows exist without status, historical
 -- status cannot be inferred safely and this migration stops without changes.
 
+BEGIN;
+
 SET LOCAL search_path = pg_catalog, public;
 
 DO $repair$
@@ -262,3 +264,5 @@ BEGIN
     END IF;
 END;
 $verify$;
+
+COMMIT;

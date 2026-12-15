@@ -21,7 +21,12 @@ from app.models import User
 from app.routes import admin as admin_routes
 from app.routes import auth as auth_routes
 from app.routes import vendors as vendor_routes
-from app.schemas import UserLogin, UserRegister, VendorProfileCreate
+from app.schemas import (
+    UserLogin,
+    UserRegister,
+    VendorProfileCreate,
+    VendorProfileUpdate,
+)
 
 
 class AuthVendorRegressionTests(unittest.TestCase):
@@ -190,6 +195,33 @@ class AuthVendorRegressionTests(unittest.TestCase):
                 password="long-enough-password",
                 role="admin",
             )
+
+    def test_registration_name_matches_database_length_and_nonblank_rules(self):
+        accepted = UserRegister(
+            full_name="N" * 150,
+            email="bounded@example.com",
+            password="long-enough-password",
+        )
+        self.assertEqual(len(accepted.full_name), 150)
+
+        for full_name in ("N" * 151, "   "):
+            with self.subTest(full_name_length=len(full_name)):
+                with self.assertRaises(ValueError):
+                    UserRegister(
+                        full_name=full_name,
+                        email="bounded@example.com",
+                        password="long-enough-password",
+                    )
+
+    def test_vendor_profile_updates_reject_null_for_required_columns(self):
+        for field in ("business_name", "contact_phone", "business_address"):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    VendorProfileUpdate(**{field: None})
+
+        self.assertIsNone(
+            VendorProfileUpdate(business_description=None).business_description
+        )
 
     def test_expired_tokens_inactive_users_and_role_guards_are_rejected(self):
         user = self.add_user("customer")

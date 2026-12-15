@@ -182,7 +182,7 @@ export function ProductSearchBox({
           aria-controls={listId}
           aria-expanded={isOpen && normalizedQuery.length >= 2}
           autoComplete="off"
-          className="min-h-10 min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted/70"
+          className="product-search-input min-h-10 min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted/70"
           id={inputId}
           name="q"
           onChange={(event) => {

@@ -42,7 +42,8 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | Dashboard/profile | Partial | Approved vendor dashboard validates profile and links product/profile management. Profile has business identity/contact fields only; no storefront page or meaningful analytics. |
 | Product and inventory management | Partial | Create/edit/list products and upload/remove a Cloudinary image; stock is editable. No variants, bulk operations, inventory alerts or moderation status. |
 | Order processing | Read-only (admin-managed) | Approved vendors can view status and order metrics for their own items through the dashboard and read-only `/orders/vendor/my` endpoint. Platform admins manage fulfillment transitions; vendor self-service status changes are out of launch scope. |
-| Returns and sales analytics | Not implemented | No frontend or backend contract. |
+| Returns | Partial | Customers can submit eligible full-order return requests and follow request/refund status; an admin reviews decisions. No partial returns. |
+| Sales analytics | Not implemented | No dedicated sales analytics or reporting API/UI. |
 
 ## Admin
 
@@ -53,7 +54,7 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | Catalog | Partial | Product list/read and product image-cleanup operations are surfaced. No catalog moderation/status workflow or category/brand/campaign management. |
 | Orders | Partial | List and permitted order-status transitions are surfaced. No filtering/pagination; Phase 6 return approval invokes the existing full-refund path and exposes refund reconciliation. |
 | Coupons and returns | Partial | Admin can create/edit/activate coupons, review customer return requests, approve/reject with reasons, and refresh supported Razorpay refund statuses. |
-| Users, roles and auditability | Not implemented | No customer/account management or generic audit/permissions UI; only feature-specific cleanup/refund audits exist. |
+| User administration and auditability | Not implemented | No admin customer listing/deactivation or generic audit/permissions UI. Customer self-service profile editing is available from `/account`; only feature-specific cleanup/refund audits exist. |
 
 ## AI and personalization
 

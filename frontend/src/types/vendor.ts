@@ -8,10 +8,10 @@ export interface VendorProfileCreate {
 }
 
 export interface VendorProfileUpdate {
-  business_name?: string | null;
+  business_name?: string;
   business_description?: string | null;
-  contact_phone?: string | null;
-  business_address?: string | null;
+  contact_phone?: string;
+  business_address?: string;
 }
 
 export interface VendorProfileResponse extends VendorProfileCreate {

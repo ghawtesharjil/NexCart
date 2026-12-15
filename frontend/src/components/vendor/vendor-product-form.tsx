@@ -118,13 +118,27 @@ export function VendorProductForm({
     const parsedPrice = Number(price);
     const parsedStock = Number(stock);
 
-    if (!name.trim() || !category.trim()) {
-      setFormError("Enter a product name and category.");
+    if (
+      !name.trim() ||
+      name.trim().length > 150 ||
+      !category.trim() ||
+      category.trim().length > 100
+    ) {
+      setFormError(
+        "Enter a product name of at most 150 characters and a category of at most 100 characters.",
+      );
       return;
     }
 
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      setFormError("Enter a price greater than zero.");
+    if (
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice <= 0 ||
+      parsedPrice > 99999999.99 ||
+      !Number.isSafeInteger(parsedPrice * 100)
+    ) {
+      setFormError(
+        "Enter a price from ₹0.01 to ₹99,999,999.99 with at most two decimal places.",
+      );
       return;
     }
 
@@ -236,6 +250,7 @@ export function VendorProductForm({
             autoComplete="off"
             disabled={productFieldsDisabled}
             label="Product name"
+            maxLength={150}
             onChange={(event) => setName(event.target.value)}
             required
             value={name}
@@ -243,6 +258,7 @@ export function VendorProductForm({
           <Input
             disabled={productFieldsDisabled}
             label="Category"
+            maxLength={100}
             onChange={(event) => setCategory(event.target.value)}
             required
             value={category}
@@ -250,10 +266,11 @@ export function VendorProductForm({
           <Input
             disabled={productFieldsDisabled}
             label="Price"
-            min="0"
+            max="99999999.99"
+            min="0.01"
             onChange={(event) => setPrice(event.target.value)}
             required
-            step="any"
+            step="0.01"
             type="number"
             value={price}
           />

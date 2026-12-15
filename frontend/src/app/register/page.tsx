@@ -52,6 +52,8 @@ export default function RegisterPage() {
 
     if (!trimmedName) {
       errors.full_name = "Enter your name.";
+    } else if (trimmedName.length > 150) {
+      errors.full_name = "Your name must be 150 characters or fewer.";
     }
     if (!trimmedEmail) {
       errors.email = "Enter your email address.";
@@ -194,6 +196,8 @@ export default function RegisterPage() {
           error={fieldErrors.full_name}
           id="register-full-name"
           label="Full name"
+          maxLength={150}
+          minLength={1}
           onChange={(event) => setFullName(event.target.value)}
           required
           value={fullName}

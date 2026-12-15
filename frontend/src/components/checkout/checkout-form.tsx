@@ -306,7 +306,11 @@ export function CheckoutForm() {
             </p>
           </div>
 
-          <form className="grid gap-5" noValidate onSubmit={handleSubmit}>
+          <form
+            className="grid w-full min-w-0 gap-5"
+            noValidate
+            onSubmit={handleSubmit}
+          >
             {submissionError ? (
               <ErrorState
                 title={
@@ -327,7 +331,7 @@ export function CheckoutForm() {
               </Link>
             ) : null}
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-2">
               <label
                 htmlFor="shipping-address"
                 className="text-sm font-medium text-foreground"
@@ -374,12 +378,15 @@ export function CheckoutForm() {
 
             <section
               aria-labelledby="coupon-heading"
-              className="grid gap-3 border-t border-border pt-5"
+              className="grid min-w-0 gap-3 border-t border-border pt-5"
             >
-              <h3 id="coupon-heading" className="font-semibold text-foreground">
+              <h3
+                id="coupon-heading"
+                className="min-w-0 font-semibold text-foreground"
+              >
                 Offers and coupons
               </h3>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
                 <label className="sr-only" htmlFor="coupon-code">
                   Coupon code
                 </label>

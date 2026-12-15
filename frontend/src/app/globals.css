@@ -79,6 +79,11 @@ body {
   outline-offset: 3px;
 }
 
+.product-search-input:focus-visible {
+  outline: none;
+  outline-offset: 0;
+}
+
 ::selection {
   background: rgb(0 167 194 / 20%);
   color: var(--foreground);

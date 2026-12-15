@@ -19,25 +19,64 @@ MAX_SEMANTIC_PRODUCT_PRICE = Decimal("99999999.99")
 
 
 class ProductCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=150)
     description: Optional[str] = None
-    price: float = Field(gt=0)
+    price: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     stock: int = Field(default=0, ge=0)
-    category: str
+    category: str = Field(min_length=1, max_length=100)
+
+    @field_validator("name", "category")
+    @classmethod
+    def require_nonblank_product_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Product name and category cannot be blank.")
+        return normalized
 
 
 class ProductUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=150)
     description: Optional[str] = None
-    price: Optional[float] = Field(default=None, gt=0)
+    price: Optional[Decimal] = Field(
+        default=None,
+        gt=0,
+        max_digits=10,
+        decimal_places=2,
+    )
     stock: Optional[int] = Field(default=None, ge=0)
-    category: Optional[str] = None
+    category: Optional[str] = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_nonnullable_fields(cls, values):
+        if isinstance(values, dict):
+            null_fields = [
+                field
+                for field in ("name", "price", "stock", "category")
+                if field in values and values[field] is None
+            ]
+            if null_fields:
+                raise ValueError(
+                    f"These product fields cannot be null: {', '.join(null_fields)}."
+                )
+        return values
+
+    @field_validator("name", "category")
+    @classmethod
+    def require_nonblank_product_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Product name and category cannot be blank.")
+        return normalized
 
     
 class ProductResponse(ProductCreate):
     id: int
     vendor_id: Optional[int] = None
     image_url: Optional[str] = None
+    price: float
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -144,10 +183,18 @@ class ProductImageCleanupJobResponse(BaseModel):
 
 
 class UserRegister(BaseModel):
-    full_name: str
+    full_name: str = Field(min_length=1, max_length=150)
     email: EmailStr
     password: str = Field(min_length=8)
     role: Literal["customer", "vendor"] = "customer"
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Name must not be blank.")
+        return normalized
 
 
 class UserResponse(BaseModel):
@@ -207,6 +254,26 @@ class VendorProfileUpdate(BaseModel):
         default=None,
         min_length=5
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_required_fields(cls, values):
+        if isinstance(values, dict):
+            null_fields = [
+                field
+                for field in (
+                    "business_name",
+                    "contact_phone",
+                    "business_address",
+                )
+                if field in values and values[field] is None
+            ]
+            if null_fields:
+                raise ValueError(
+                    "These vendor profile fields cannot be null: "
+                    f"{', '.join(null_fields)}."
+                )
+        return values
 
 
 class VendorProfileResponse(BaseModel):
