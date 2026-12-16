@@ -58,3 +58,8 @@ export interface ProductImageOperationResponse {
   product: ProductResponse;
   cleanup_warning: string | null;
 }
+
+export interface ProductDeleteResponse {
+  message: string;
+  cleanup_warning?: string | null;
+}

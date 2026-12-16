@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ProductImage } from "@/components/products/product-image";
 import { CommerceManagement } from "@/components/admin/commerce-management";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { Input } from "@/components/ui/input";
 import { LoadingIndicator } from "@/components/ui/loading-indicator";
 import {
   createAdminRefund,
@@ -22,7 +23,12 @@ import {
   retryAdminCleanupJobs,
   updateAdminOrderStatus,
 } from "@/lib/api/admin";
-import { getMyProducts } from "@/lib/api/products";
+import {
+  createProduct,
+  deleteProduct,
+  getMyProducts,
+  getProductApiErrorMessage,
+} from "@/lib/api/products";
 import { formatProductPrice } from "@/lib/format-product-price";
 import type {
   AdminPaymentRefundResponse,
@@ -35,7 +41,7 @@ import type {
   OrderResponse,
   OrderStatusUpdate,
 } from "@/types/order";
-import type { ProductResponse } from "@/types/product";
+import type { ProductCreate, ProductResponse } from "@/types/product";
 import type { AdminVendorResponse } from "@/types/vendor";
 
 type AdminSection =
@@ -211,6 +217,8 @@ export function AdminDashboard() {
     number | null
   >(null);
   const [vendorActionId, setVendorActionId] = useState<number | null>(null);
+  const [productActionId, setProductActionId] = useState<number | null>(null);
+  const [creatingProduct, setCreatingProduct] = useState(false);
   const [orderActionId, setOrderActionId] = useState<number | null>(null);
   const [refundActionId, setRefundActionId] = useState<number | null>(null);
   const [refundsByOrder, setRefundsByOrder] = useState<
@@ -225,6 +233,8 @@ export function AdminDashboard() {
   >({});
   const [vendorNotice, setVendorNotice] = useState<string | null>(null);
   const [vendorError, setVendorError] = useState<string | null>(null);
+  const [productNotice, setProductNotice] = useState<string | null>(null);
+  const [productError, setProductError] = useState<string | null>(null);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
@@ -351,6 +361,8 @@ export function AdminDashboard() {
     setCleanupReloadVersion((version) => version + 1);
     setVendorNotice(null);
     setVendorError(null);
+    setProductNotice(null);
+    setProductError(null);
     setOrderNotice(null);
     setOrderError(null);
     setRefundsByOrder({});
@@ -409,6 +421,89 @@ export function AdminDashboard() {
       setVendorError(getAdminApiErrorMessage(error));
     } finally {
       setVendorActionId(null);
+    }
+  }
+
+  async function handleCreateProduct(
+    productInput: ProductCreate,
+  ): Promise<ProductResponse> {
+    if (!sessionActive) {
+      const message = "Your administrator session is no longer available.";
+      setProductError(message);
+      throw new Error(message);
+    }
+
+    setCreatingProduct(true);
+    setProductNotice(null);
+    setProductError(null);
+    try {
+      const created = await createProduct(sessionActive, productInput);
+      setProducts((current) =>
+        current.status === "ready"
+          ? {
+              status: "ready",
+              data: [
+                created,
+                ...current.data.filter((item) => item.id !== created.id),
+              ],
+            }
+          : { status: "ready", data: [created] },
+      );
+      setProductNotice(`Added product "${created.name}" (#${created.id}).`);
+      return created;
+    } catch (error) {
+      const message = getProductApiErrorMessage(error);
+      setProductError(message);
+      throw new Error(message);
+    } finally {
+      setCreatingProduct(false);
+    }
+  }
+
+  async function handleDeleteProduct(product: ProductResponse) {
+    if (!sessionActive) {
+      setProductError("Your administrator session is no longer available.");
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete "${product.name}" (#${product.id})? This permanently removes the product listing.`,
+      )
+    ) {
+      return;
+    }
+
+    setProductActionId(product.id);
+    setProductNotice(null);
+    setProductError(null);
+    try {
+      const result = await deleteProduct(sessionActive, product.id);
+      setProducts((current) =>
+        current.status === "ready"
+          ? {
+              status: "ready",
+              data: current.data.filter((item) => item.id !== product.id),
+            }
+          : current,
+      );
+      const baseNotice =
+        result.message || `Deleted "${product.name}" (#${product.id}).`;
+      setProductNotice(
+        result.cleanup_warning
+          ? `${baseNotice} ${result.cleanup_warning}`
+          : baseNotice,
+      );
+      if (product.image_url) {
+        invalidateCleanupPagination();
+        setSelectedCleanupJob(null);
+        setCleanupJobs({ status: "loading" });
+        setCleanupReloadVersion((version) => version + 1);
+      }
+    } catch (error) {
+      setProductError(getProductApiErrorMessage(error));
+    } finally {
+      setProductActionId(null);
     }
   }
 
@@ -786,7 +881,15 @@ export function AdminDashboard() {
           />
         )}
         {activeSection === "products" && (
-          <ProductsSection products={products} />
+          <ProductsSection
+            products={products}
+            actionId={productActionId}
+            creating={creatingProduct}
+            notice={productNotice}
+            error={productError}
+            onCreate={handleCreateProduct}
+            onDelete={handleDeleteProduct}
+          />
         )}
         {activeSection === "orders" && (
           <OrdersSection
@@ -907,7 +1010,7 @@ function OverviewSection({
             id: "products" as const,
             title: "Product catalog",
             description:
-              "Inspect platform product details and persistent image previews.",
+              "Add platform products, inspect catalog details, and delete listings.",
           },
           {
             id: "orders" as const,
@@ -1064,20 +1167,205 @@ function VendorsSection({
 
 function ProductsSection({
   products,
+  actionId,
+  creating,
+  notice,
+  error,
+  onCreate,
+  onDelete,
 }: {
   products: ResourceState<ProductResponse[]>;
+  actionId: number | null;
+  creating: boolean;
+  notice: string | null;
+  error: string | null;
+  onCreate: (product: ProductCreate) => Promise<ProductResponse>;
+  onDelete: (product: ProductResponse) => void;
 }) {
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("0");
+  const [description, setDescription] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+
+  async function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+
+    const trimmedName = name.trim();
+    const trimmedCategory = category.trim();
+    const parsedPrice = Number(price);
+    const parsedStock = Number(stock);
+
+    if (
+      !trimmedName ||
+      trimmedName.length > 150 ||
+      !trimmedCategory ||
+      trimmedCategory.length > 100
+    ) {
+      setFormError(
+        "Enter a product name of at most 150 characters and a category of at most 100 characters.",
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice <= 0 ||
+      parsedPrice > 99999999.99 ||
+      !Number.isSafeInteger(Math.round(parsedPrice * 100)) ||
+      Math.abs(parsedPrice * 100 - Math.round(parsedPrice * 100)) > 1e-6
+    ) {
+      setFormError(
+        "Enter a price from ₹0.01 to ₹99,999,999.99 with at most two decimal places.",
+      );
+      return;
+    }
+
+    if (
+      stock.trim() === "" ||
+      !Number.isSafeInteger(parsedStock) ||
+      parsedStock < 0
+    ) {
+      setFormError("Enter a whole-number stock amount of zero or more.");
+      return;
+    }
+
+    try {
+      await onCreate({
+        name: trimmedName,
+        category: trimmedCategory,
+        price: parsedPrice,
+        stock: parsedStock,
+        description: description.trim() || null,
+      });
+      setName("");
+      setCategory("");
+      setPrice("");
+      setStock("0");
+      setDescription("");
+      setShowAddForm(false);
+    } catch {
+      // Error banner is handled by the parent section state.
+    }
+  }
+
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-semibold text-foreground">
-          Platform products
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Read-only product inspection. Product deletion and modification are
-          intentionally not available in this dashboard.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-foreground">
+            Platform products
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Add platform products, inspect catalog listings, and delete unwanted
+            products. Admin-created products have no vendor assigned.
+          </p>
+        </div>
+        <Button
+          className="shrink-0"
+          disabled={creating || actionId !== null}
+          onClick={() => {
+            setFormError(null);
+            setShowAddForm((open) => !open);
+          }}
+          variant={showAddForm ? "outline" : "primary"}
+        >
+          {showAddForm ? "Cancel" : "Add product"}
+        </Button>
       </div>
+      {showAddForm && (
+        <Card className="p-5 sm:p-6">
+          <h3 className="text-lg font-semibold text-foreground">
+            Add new product
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            Creates an unassigned platform product via the admin product API.
+          </p>
+          <form
+            className="mt-5 grid gap-4"
+            noValidate
+            onSubmit={handleAddSubmit}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                autoComplete="off"
+                disabled={creating}
+                label="Product name"
+                maxLength={150}
+                onChange={(event) => setName(event.target.value)}
+                required
+                value={name}
+              />
+              <Input
+                disabled={creating}
+                label="Category"
+                maxLength={100}
+                onChange={(event) => setCategory(event.target.value)}
+                required
+                value={category}
+              />
+              <Input
+                disabled={creating}
+                label="Price"
+                max="99999999.99"
+                min="0.01"
+                onChange={(event) => setPrice(event.target.value)}
+                required
+                step="0.01"
+                type="number"
+                value={price}
+              />
+              <Input
+                disabled={creating}
+                label="Stock"
+                min="0"
+                onChange={(event) => setStock(event.target.value)}
+                required
+                step="1"
+                type="number"
+                value={stock}
+              />
+            </div>
+            <div className="grid gap-2">
+              <label
+                className="text-sm font-medium text-foreground"
+                htmlFor="admin-product-description"
+              >
+                Description (optional)
+              </label>
+              <textarea
+                className="min-h-24 w-full rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-soft"
+                disabled={creating}
+                id="admin-product-description"
+                onChange={(event) => setDescription(event.target.value)}
+                value={description}
+              />
+            </div>
+            {formError && (
+              <p className="text-sm text-red-700" role="alert">
+                {formError}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Button disabled={creating} type="submit">
+                {creating ? "Creating..." : "Create product"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+      {notice && (
+        <p
+          className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          role="status"
+        >
+          {notice}
+        </p>
+      )}
+      {error && <ErrorState title="Product action failed" message={error} />}
       {products.status === "loading" && (
         <LoadingIndicator label="Loading products..." />
       )}
@@ -1096,33 +1384,44 @@ function ProductsSection({
       {products.status === "ready" && products.data.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {products.data.map((product) => (
-            <Card key={product.id} className="overflow-hidden">
+            <Card key={product.id} className="flex flex-col overflow-hidden">
               <ProductImage
                 alt={product.name}
                 className="aspect-[4/3]"
                 imageUrl={product.image_url}
                 sizes="(min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
               />
-              <div className="space-y-3 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-semibold text-foreground">
-                    {product.name}
-                  </h3>
-                  <span className="shrink-0 text-sm font-semibold text-brand">
-                    {formatProductPrice(Number(product.price))}
-                  </span>
-                </div>
-                <p className="text-sm text-muted">{product.category}</p>
-                {product.description && (
-                  <p className="line-clamp-3 text-sm leading-6 text-muted">
-                    {product.description}
+              <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-semibold text-foreground">
+                      {product.name}
+                    </h3>
+                    <span className="shrink-0 text-sm font-semibold text-brand">
+                      {formatProductPrice(Number(product.price))}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted">{product.category}</p>
+                  {product.description && (
+                    <p className="line-clamp-3 text-sm leading-6 text-muted">
+                      {product.description}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted">
+                    Product #{product.id} | Vendor{" "}
+                    {product.vendor_id === null ? "unassigned" : `#${product.vendor_id}`}{" "}
+                    | Stock {product.stock}
                   </p>
-                )}
-                <p className="text-xs text-muted">
-                  Product #{product.id} | Vendor{" "}
-                  {product.vendor_id === null ? "unassigned" : `#${product.vendor_id}`}{" "}
-                  | Stock {product.stock}
-                </p>
+                </div>
+                <Button
+                  aria-label={`Delete ${product.name}`}
+                  className="w-full border-red-200 text-red-700 hover:bg-red-50"
+                  disabled={actionId !== null || creating}
+                  onClick={() => onDelete(product)}
+                  variant="outline"
+                >
+                  {actionId === product.id ? "Deleting..." : "Delete product"}
+                </Button>
               </div>
             </Card>
           ))}

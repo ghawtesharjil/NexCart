@@ -5,6 +5,7 @@ import type {
   ProductCatalogResponse,
   ProductCategoryResponse,
   ProductCreate,
+  ProductDeleteResponse,
   ProductImageOperationResponse,
   ProductResponse,
   ProductUpdate,
@@ -354,6 +355,30 @@ export async function updateProduct(
       { sessionActive },
     ),
   );
+}
+
+export async function deleteProduct(
+  sessionActive: boolean,
+  productId: number,
+): Promise<ProductDeleteResponse> {
+  if (!Number.isSafeInteger(productId) || productId < 1) {
+    throw new RangeError("Product ID must be a positive integer.");
+  }
+
+  const result = await apiClient.delete<ProductDeleteResponse>(
+    PRODUCT_ENDPOINTS.byId(productId),
+    { sessionActive },
+  );
+
+  if (
+    result &&
+    typeof result === "object" &&
+    typeof result.message === "string"
+  ) {
+    return result;
+  }
+
+  return { message: "Product deleted successfully" };
 }
 
 function requireImageOperation(
