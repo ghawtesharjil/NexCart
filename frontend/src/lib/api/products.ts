@@ -11,6 +11,46 @@ import type {
 } from "@/types/product";
 
 const MAX_CATALOG_PRICE = 99_999_999.99;
+const PRODUCT_RETRY_DELAYS_MS = [300, 900] as const;
+
+function isFetchFailure(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof Error &&
+      /^(?:fetch failed|failed to fetch|fetch request failed)$/i.test(
+        error.message.trim(),
+      ))
+  );
+}
+
+function isTransientProductRequestError(error: unknown): boolean {
+  return (
+    isFetchFailure(error) ||
+    (error instanceof ApiError && (error.status === 429 || error.status >= 500))
+  );
+}
+
+function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("The request was aborted.", "AbortError"));
+      return;
+    }
+
+    const cleanup = () => signal?.removeEventListener("abort", abort);
+    const timeout = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, delayMs);
+    const abort = () => {
+      clearTimeout(timeout);
+      cleanup();
+      reject(new DOMException("The request was aborted.", "AbortError"));
+    };
+
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
 
 function isSafeIntegerAtLeast(value: unknown, minimum: number): value is number {
   return Number.isSafeInteger(value) && (value as number) >= minimum;
@@ -371,11 +411,22 @@ export async function getProductById(
     throw new RangeError("Product ID must be a positive integer.");
   }
 
-  return requireProduct(
-    await apiClient.get<ProductResponse>(PRODUCT_ENDPOINTS.byId(productId), {
-      signal,
-    }),
-  );
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return requireProduct(
+        await apiClient.get<ProductResponse>(PRODUCT_ENDPOINTS.byId(productId), {
+          signal,
+        }),
+      );
+    } catch (error: unknown) {
+      const retryDelay = PRODUCT_RETRY_DELAYS_MS[attempt];
+      if (retryDelay === undefined || !isTransientProductRequestError(error)) {
+        throw error;
+      }
+
+      await waitForRetry(retryDelay, signal);
+    }
+  }
 }
 
 export function getProductApiErrorMessage(error: unknown): string {
@@ -397,7 +448,7 @@ export function getProductApiErrorMessage(error: unknown): string {
     }
   }
 
-  if (error instanceof TypeError) {
+  if (isFetchFailure(error)) {
     return "Could not reach the product service. Check your connection and try again.";
   }
 

@@ -65,14 +65,19 @@ export function ProductDetails({
     productId,
     quantity: 1,
   });
-  const [state, setState] = useState<ProductDetailsState>({
-    ...initialState,
-    productId,
-  });
+  // Retry server-rendered errors in the browser without exposing the error UI first.
+  const [state, setState] = useState<ProductDetailsState>(() =>
+    initialState.status === "error"
+      ? { productId, status: "loading" }
+      : { ...initialState, productId },
+  );
   const [retryVersion, setRetryVersion] = useState(0);
 
   useEffect(() => {
-    if (!isValidId || retryVersion === 0) {
+    if (
+      !isValidId ||
+      (initialState.status !== "error" && retryVersion === 0)
+    ) {
       return;
     }
 
@@ -80,6 +85,10 @@ export function ProductDetails({
 
     void getProductById(parsedId, controller.signal)
       .then((product) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setState({ productId, status: "loaded", product });
       })
       .catch((error: unknown) => {
@@ -100,7 +109,7 @@ export function ProductDetails({
       });
 
     return () => controller.abort();
-  }, [isValidId, parsedId, productId, retryVersion]);
+  }, [initialState.status, isValidId, parsedId, productId, retryVersion]);
 
   useEffect(() => {
     if (

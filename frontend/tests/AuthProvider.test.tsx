@@ -94,6 +94,17 @@ describe("AuthProvider cookie sessions", () => {
     expect(screen.getByText("false")).toBeTruthy();
   });
 
+  it("does not request the session profile when no auth cookie is present", () => {
+    render(
+      <AuthProvider hasSessionCookie={false}>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+
+    expect(screen.getByText("unauthenticated")).toBeTruthy();
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
   it("clears local profile state and requests server logout", async () => {
     render(
       <AuthProvider>

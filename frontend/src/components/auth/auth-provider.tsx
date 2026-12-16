@@ -37,8 +37,16 @@ function isUserRole(role: unknown): role is UserRole {
   return role === "customer" || role === "vendor" || role === "admin";
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus>("loading");
+export function AuthProvider({
+  children,
+  hasSessionCookie = true,
+}: {
+  children: ReactNode;
+  hasSessionCookie?: boolean;
+}) {
+  const [status, setStatus] = useState<AuthStatus>(
+    hasSessionCookie ? "loading" : "unauthenticated",
+  );
   const [user, setUser] = useState<UserResponse | null>(null);
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
@@ -55,6 +63,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!hasSessionCookie) {
+      return;
+    }
+
     let active = true;
 
     void loadSession()
@@ -97,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [loadSession]);
+  }, [hasSessionCookie, loadSession]);
 
   const signIn = useCallback(async () => {
     setUser(null);

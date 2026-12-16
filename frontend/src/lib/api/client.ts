@@ -1,4 +1,5 @@
 import { AUTH_ENDPOINTS } from "@/lib/api/endpoints";
+import { resolveApiBaseUrl } from "./url-config";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -20,7 +21,7 @@ export interface ApiUploadOptions extends ApiCallOptions {
   onUploadProgress?: (percentage: number) => void;
 }
 
-export { resolveApiBaseUrl } from "./url-config";
+export { resolveApiBaseUrl };
 export type { ApiBaseUrlConfig } from "./url-config";
 
 export class ApiError extends Error {
@@ -35,7 +36,15 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = "/api";
+// Server fetch cannot resolve the browser-relative /api URL; use the backend URL there.
+const API_BASE_URL =
+  typeof window === "undefined"
+    ? resolveApiBaseUrl({
+        apiUrl: process.env.NEXT_PUBLIC_API_URL,
+        legacyApiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL,
+        runtimeMode: process.env.NODE_ENV ?? "",
+      })
+    : "/api";
 const CSRF_COOKIE_NAME = "sarvify_csrf";
 
 function getCsrfCookieValue(): string | null {

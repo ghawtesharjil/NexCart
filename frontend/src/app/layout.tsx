@@ -43,7 +43,18 @@ export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Request-time rendering lets Next attach the proxy's CSP nonce to framework scripts.
-  await headers();
+  const requestHeaders = await headers();
+  const hasSessionCookie =
+    requestHeaders
+      .get("cookie")
+      ?.split(";")
+      .some((cookie) => {
+        const separator = cookie.indexOf("=");
+        return (
+          cookie.slice(0, separator).trim() === "sarvify_access" &&
+          cookie.slice(separator + 1).trim().length > 0
+        );
+      }) ?? false;
 
   return (
     <html
@@ -52,7 +63,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${dmSerifDisplay.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <AuthProvider>
+        <AuthProvider hasSessionCookie={hasSessionCookie}>
           <OrderSessionProvider>
             <CartProvider>
               <ProductPreferencesProvider>
