@@ -357,3 +357,41 @@ class ChatAgentTests(unittest.TestCase):
 
         self.assertIn("[S1] Shipping and Delivery", reply)
         self.assertIn("₹49", reply)
+
+    def test_extractive_fallback_mode_handles_small_talk_and_orders(self):
+        with (
+            patch.dict(os.environ, {"RAG_LLM_FALLBACK_MODE": "extractive"}, clear=False),
+            patch(
+                "app.core.chat_agent.generate_local_reply",
+                new_callable=AsyncMock,
+                side_effect=LocalLLMProviderError("unavailable"),
+            ),
+        ):
+            greeting = asyncio.run(
+                generate_assistant_reply(
+                    [{"role": "user", "content": "Hi"}],
+                    is_small_talk_query=True,
+                )
+            )
+            order_reply = asyncio.run(
+                generate_assistant_reply(
+                    [{"role": "user", "content": "Where is my order?"}],
+                    customer_context={
+                        "account_data": [
+                            {
+                                "tool": "get_authenticated_user_orders",
+                                "orders": [
+                                    {
+                                        "id": 42,
+                                        "status": "shipped",
+                                        "total_amount": "999.00",
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                )
+            )
+
+        self.assertIn("Hi!", greeting)
+        self.assertIn("Order #42 (shipped, ₹999.00)", order_reply)

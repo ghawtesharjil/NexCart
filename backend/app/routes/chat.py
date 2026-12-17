@@ -192,6 +192,7 @@ async def send_chat_message(
             product_context=agent_context.product_context,
             business_context=agent_context.business_context,
             customer_context=agent_context.customer_context,
+            is_small_talk_query=agent_context.is_small_talk,
             insufficient_evidence=agent_context.insufficient_evidence,
         )
     except ChatServiceError as error:

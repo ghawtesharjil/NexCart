@@ -604,35 +604,70 @@ def retrieve_chat_context(
 
 def _extractive_fallback_reply(
     *,
+    is_small_talk_query: bool = False,
     knowledge_context: list[dict[str, object]] | None,
     product_context: list[dict[str, object]] | None,
     business_context: dict[str, object] | None,
+    customer_context: dict[str, object] | None = None,
 ) -> str | None:
+    if is_small_talk_query:
+        return (
+            "Hi! I can help you find products, check your orders, cart, "
+            "or wishlist, or answer questions about shipping and returns."
+        )
+    parts: list[str] = []
     if knowledge_context:
-        lines = []
         for entry in knowledge_context[:3]:
             source_id = entry.get("source_id", "S1")
             title = entry.get("title", "Source")
             content = str(entry.get("content", "")).strip()
             snippet = " ".join(content.split())[:220]
-            lines.append(f"[{source_id}] {title}: {snippet}")
-        return "\n".join(lines)
-    if product_context:
+            parts.append(f"[{source_id}] {title}: {snippet}")
+    elif product_context:
         first = product_context[0]
         if first.get("found") is False:
-            return f"Product #{first.get('product_id')} was not found in the active catalog."
-        return (
-            f"{first.get('name')} ({first.get('category')}) — "
-            f"₹{first.get('price')}, stock: {first.get('stock')}."
-        )
-    if business_context and "return_policy" in business_context:
+            parts.append(
+                f"Product #{first.get('product_id')} was not found in the active catalog."
+            )
+        else:
+            parts.append(
+                f"{first.get('name')} ({first.get('category')}) — "
+                f"₹{first.get('price')}, stock: {first.get('stock')}."
+            )
+    if not parts and business_context and "return_policy" in business_context:
         policy = business_context["return_policy"]
-        return (
+        parts.append(
             f"Paid and delivered orders are eligible for a full-order return "
             f"request within {policy.get('return_window_days', 7)} calendar days "
             "of delivery."
         )
-    return None
+    if customer_context and isinstance(customer_context.get("account_data"), list):
+        for entry in customer_context["account_data"]:
+            if not isinstance(entry, dict):
+                continue
+            tool = entry.get("tool")
+            if tool in {"get_order_status", "get_authenticated_user_orders"}:
+                orders = entry.get("orders") or []
+                if not orders:
+                    parts.append("No matching orders were found on your account.")
+                else:
+                    summary = ", ".join(
+                        f"Order #{order.get('id')} ({order.get('status')}, ₹{order.get('total_amount')})"
+                        for order in orders[:3]
+                    )
+                    parts.append(f"Your recent orders: {summary}.")
+            elif tool == "get_cart_summary":
+                items = entry.get("items") or []
+                parts.append(
+                    f"Your cart has {len(items)} item(s) totaling ₹{entry.get('total_amount', '0.00')}."
+                )
+            elif entry.get("type") == "wishlist":
+                items = entry.get("items") or []
+                parts.append(f"Your default wishlist has {len(items)} item(s).")
+            elif tool == "get_return_information":
+                requests = entry.get("requests") or []
+                parts.append(f"You have {len(requests)} recent return request(s).")
+    return "\n".join(parts) if parts else None
 
 
 def _local_error(error: LocalLLMProviderError) -> ChatServiceError:
@@ -669,6 +704,7 @@ async def generate_assistant_reply(
     product_context: list[dict[str, object]] | None = None,
     business_context: dict[str, object] | None = None,
     customer_context: dict[str, object] | None = None,
+    is_small_talk_query: bool = False,
     insufficient_evidence: bool = False,
 ) -> str:
     if any(
@@ -696,9 +732,11 @@ async def generate_assistant_reply(
         settings = get_rag_settings()
         if settings.llm_fallback_mode == "extractive":
             fallback = _extractive_fallback_reply(
+                is_small_talk_query=is_small_talk_query,
                 knowledge_context=knowledge_context,
                 product_context=product_context,
                 business_context=business_context,
+                customer_context=customer_context,
             )
             if fallback:
                 logger.warning(
