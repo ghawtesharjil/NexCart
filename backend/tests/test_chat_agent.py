@@ -1,4 +1,5 @@
 import asyncio
+import os
 import unittest
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -6,12 +7,15 @@ from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, Mock, patch
 
 from app.core.chat_agent import (
+    INSUFFICIENT_EVIDENCE_REPLY,
     _intents,
     generate_assistant_reply,
     retrieve_chat_context,
 )
 from app.core.chat_service import ChatServiceError
+from app.core.hybrid_rag import HybridSearchHit
 from app.core.local_llm_client import LocalLLMProviderError
+from app.models import Product
 from app.schemas import ProductResponse
 
 
@@ -50,37 +54,41 @@ class ChatAgentTests(unittest.TestCase):
         query.distinct.return_value = query
         query.limit.return_value = query
         query.all.return_value = [("Electronics",)]
-        product = self.make_product()
-        search_result = SimpleNamespace(
-            items=[SimpleNamespace(product=product)],
+        product_model = Product(
+            id=5,
+            name="Travel laptop",
+            description="Lightweight laptop",
+            price=Decimal("950.00"),
+            stock=3,
+            category="Electronics",
+            vendor_id=9,
+            image_url=None,
         )
-        product_context = [
-            {
-                "id": 5,
-                "name": "Travel laptop",
-                "price": "950.00",
-                "stock": 3,
-            }
-        ]
+        hybrid_hit = HybridSearchHit(
+            knowledge_id=10,
+            doc_type="product",
+            product_id=5,
+            title="Travel laptop",
+            content="Category: Electronics.\nPrice: ₹950.00.",
+            in_stock=True,
+            vector_score=0.88,
+            keyword_score=0.72,
+            rrf_score=0.95,
+            hybrid_score=0.89,
+            retrieval_channels=("vector", "keyword"),
+            product=product_model,
+        )
         user = SimpleNamespace(id=12, role="customer")
 
         with (
-            patch(
-                "app.core.chat_agent.semantic_product_search_enabled",
-                return_value=True,
-            ),
             patch(
                 "app.core.chat_agent.public_products_query",
                 return_value=query,
             ),
             patch(
-                "app.core.chat_agent.search_products_semantically",
-                return_value=search_result,
+                "app.core.chat_agent.search_hybrid_knowledge",
+                return_value=[hybrid_hit],
             ) as search,
-            patch(
-                "app.core.chat_agent.product_context_for_chat",
-                return_value=product_context,
-            ),
         ):
             context = retrieve_chat_context(
                 Mock(),
@@ -89,13 +97,22 @@ class ChatAgentTests(unittest.TestCase):
                 [],
             )
 
-        request = search.call_args.args[1]
-        self.assertEqual(request.category, "Electronics")
-        self.assertEqual(request.min_price, Decimal("500"))
-        self.assertEqual(request.max_price, Decimal("1000"))
-        self.assertTrue(request.in_stock)
-        self.assertEqual(context.products, [product])
-        self.assertEqual(context.product_context, product_context)
+        self.assertEqual(search.call_args.kwargs["doc_types"], ("product",))
+        self.assertEqual(search.call_args.kwargs["category"], "Electronics")
+        self.assertEqual(search.call_args.kwargs["min_price"], Decimal("500"))
+        self.assertEqual(search.call_args.kwargs["max_price"], Decimal("1000"))
+        self.assertTrue(search.call_args.kwargs["in_stock"])
+        self.assertEqual([item.id for item in context.products], [5])
+        self.assertEqual(context.citations[0].source_id, "S1")
+        self.assertEqual(
+            context.citations[0].retrieval_channels,
+            ["vector", "keyword"],
+        )
+        self.assertEqual(context.knowledge_context[0]["source_id"], "S1")
+        self.assertEqual(
+            context.product_context[0]["tool"],
+            "hybrid_rag_search",
+        )
 
     def test_exact_product_details_use_public_product_records(self):
         query = Mock()
@@ -107,8 +124,8 @@ class ChatAgentTests(unittest.TestCase):
             "app.core.chat_agent.public_products_query",
             return_value=query,
         ) as public_query, patch(
-            "app.core.chat_agent.semantic_product_search_enabled",
-        ) as semantic_enabled:
+            "app.core.chat_agent.search_hybrid_knowledge",
+        ) as hybrid_search:
             context = retrieve_chat_context(
                 Mock(),
                 user,
@@ -117,7 +134,7 @@ class ChatAgentTests(unittest.TestCase):
             )
 
         public_query.assert_called_once()
-        semantic_enabled.assert_not_called()
+        hybrid_search.assert_not_called()
         self.assertEqual(context.products[0].id, 5)
         self.assertEqual(context.product_context[0]["tool"], "get_product_details")
         self.assertTrue(context.product_context[0]["found"])
@@ -188,6 +205,10 @@ class ChatAgentTests(unittest.TestCase):
             "payment_refund": {"id": 91},
         }
         with (
+            patch(
+                "app.core.chat_agent.search_hybrid_knowledge",
+                return_value=[],
+            ),
             patch(
                 "app.core.chat_agent.list_customer_return_requests",
                 return_value=[request],
@@ -296,3 +317,43 @@ class ChatAgentTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status_code, 400)
         local.assert_not_called()
+
+    def test_insufficient_evidence_returns_grounded_fallback_without_llm_call(self):
+        with patch(
+            "app.core.chat_agent.generate_local_reply",
+            new_callable=AsyncMock,
+        ) as local:
+            reply = asyncio.run(
+                generate_assistant_reply(
+                    [{"role": "user", "content": "Do you sell submarines?"}],
+                    insufficient_evidence=True,
+                )
+            )
+
+        self.assertEqual(reply, INSUFFICIENT_EVIDENCE_REPLY)
+        local.assert_not_called()
+
+    def test_extractive_fallback_mode_returns_cited_summary_when_llm_offline(self):
+        with (
+            patch.dict(os.environ, {"RAG_LLM_FALLBACK_MODE": "extractive"}, clear=False),
+            patch(
+                "app.core.chat_agent.generate_local_reply",
+                new_callable=AsyncMock,
+                side_effect=LocalLLMProviderError("unavailable"),
+            ),
+        ):
+            reply = asyncio.run(
+                generate_assistant_reply(
+                    [{"role": "user", "content": "Shipping cost?"}],
+                    knowledge_context=[
+                        {
+                            "source_id": "S1",
+                            "title": "Shipping and Delivery",
+                            "content": "Standard delivery is ₹49 below ₹499.",
+                        }
+                    ],
+                )
+            )
+
+        self.assertIn("[S1] Shipping and Delivery", reply)
+        self.assertIn("₹49", reply)

@@ -14,8 +14,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.chat_agent import RetrievedChatContext
 from app.core.chat_service import ChatServiceError
-from app.core.semantic_product_search import SemanticProductSearchError
 from app.core.dependencies import get_current_user
+from app.core.hybrid_rag import HybridRagSearchError
 from app.database import Base, get_db
 from app.models import (
     Cart,
@@ -26,8 +26,7 @@ from app.models import (
     User,
     Wishlist,
 )
-from app.schemas import ProductResponse
-from app.services.chat_service import KnowledgeMatch
+from app.schemas import ChatCitation, ProductResponse
 from app.routes.chat import router as chat_router
 
 
@@ -176,143 +175,34 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual([message.role for message in messages], ["user", "assistant"])
         self.assertEqual(generate.call_count, 1)
 
-    def test_history_payload_uses_grounded_response_contract(self):
-        with (
-            patch(
-                "app.routes.chat.search_product_knowledge",
-                return_value=[],
-            ) as search,
-            patch(
-                "app.routes.chat.generate_grounded_response",
-                return_value=(
-                    "I couldn't find a matching in-stock product.",
-                    0,
-                ),
-            ),
-        ):
-            response_status, response = self.request(
-                "POST",
-                "/api/chat",
-                {
-                    "message": "What is its price?",
-                    "history": [
-                        {"role": "user", "content": "Find a laptop"},
-                        {
-                            "role": "assistant",
-                            "content": "You might like this product.",
-                        },
-                    ],
-                },
-            )
+    def test_legacy_history_payload_is_rejected_after_migration(self):
+        response_status, _ = self.request(
+            "POST",
+            "/api/chat",
+            {
+                "message": "What is its price?",
+                "history": [
+                    {"role": "user", "content": "Find a laptop"},
+                ],
+            },
+        )
 
-        self.assertEqual(response_status, 200)
-        self.assertEqual(
-            set(response),
-            {"reply", "sources_used"},
-        )
-        self.assertEqual(response["sources_used"], 0)
-        search.assert_called_once()
-        self.assertEqual(
-            search.call_args.args[1],
-            "Find a laptop What is its price?",
-        )
+        self.assertEqual(response_status, 422)
         self.assertEqual(self.db.query(ChatSession).count(), 0)
 
-    def test_grounded_greeting_skips_vector_search(self):
-        with patch("app.routes.chat.search_product_knowledge") as search:
-            response_status, response = self.request(
-                "POST",
-                "/api/chat",
-                {"message": "Hi!", "history": []},
-            )
-
-        self.assertEqual(response_status, 200)
-        self.assertEqual(response["sources_used"], 0)
-        self.assertIn("Hi!", response["reply"])
-        search.assert_not_called()
-
-    def test_grounded_cart_question_returns_navigation_steps(self):
-        guide = SimpleNamespace(
-            doc_type="policy",
-            title="Shopping Cart and Checkout",
-            content=(
-                "1. Open Shopping cart and choose Checkout. "
-                "2. Enter a shipping address and select Place order."
-            ),
-            in_stock=True,
-        )
-        with patch(
-            "app.routes.chat.search_product_knowledge",
-            return_value=[KnowledgeMatch(guide, 0.2)],
-        ):
-            response_status, response = self.request(
-                "POST",
-                "/api/chat",
-                {"message": "Where is my cart and how do I checkout?", "history": []},
-            )
-
-        self.assertEqual(response_status, 200)
-        self.assertEqual(response["sources_used"], 1)
-        self.assertIn("Shopping cart", response["reply"])
-        self.assertIn("Place order", response["reply"])
-
-    def test_grounded_confirmations_use_history_without_searching_raw_reply(self):
-        guide = SimpleNamespace(
-            doc_type="policy",
-            title="Returns and Refunds",
-            content="Approved refunds go to the original payment method.",
-            in_stock=True,
-        )
-        history = [
+    def test_hybrid_rag_citations_and_products_are_passed_and_returned(self):
+        knowledge_context = [
             {
-                "role": "assistant",
-                "content": (
-                    "Open My Orders to track or cancel an order. Would you "
-                    "like to check our return and refund policy, or browse "
-                    "available products?"
-                ),
+                "source_id": "S1",
+                "doc_type": "product",
+                "title": "Travel laptop",
+                "content": "Lightweight",
+                "in_stock": True,
+                "hybrid_score": 0.89,
+                "retrieval_channels": ["vector", "keyword"],
             }
         ]
-
-        with (
-            patch(
-                "app.services.chat_service.search_product_knowledge",
-                return_value=[KnowledgeMatch(guide, 0.2)],
-            ) as confirmation_search,
-            patch("app.routes.chat.search_product_knowledge") as raw_search,
-        ):
-            yes_status, yes_response = self.request(
-                "POST",
-                "/api/chat",
-                {"message": "yes", "history": history},
-            )
-            no_status, no_response = self.request(
-                "POST",
-                "/api/chat",
-                {"message": "no", "history": history},
-            )
-            standalone_status, standalone_response = self.request(
-                "POST",
-                "/api/chat",
-                {"message": "yes", "history": []},
-            )
-
-        self.assertEqual(yes_status, 200)
-        self.assertEqual(yes_response["sources_used"], 1)
-        self.assertIn(guide.content, yes_response["reply"])
-        confirmation_search.assert_called_once()
-
-        self.assertEqual(no_status, 200)
-        self.assertEqual(no_response["sources_used"], 0)
-        self.assertIn("Got it!", no_response["reply"])
-
-        self.assertEqual(standalone_status, 200)
-        self.assertEqual(standalone_response["sources_used"], 0)
-        self.assertIn("What would you like help with", standalone_response["reply"])
-        raw_search.assert_not_called()
-
-    def test_semantic_products_are_passed_to_the_assistant_and_returned(self):
-        context = [
+        product_context = [
             {
                 "id": 17,
                 "name": "Travel laptop",
@@ -320,7 +210,6 @@ class ChatRouteTests(unittest.TestCase):
                 "description": "Lightweight",
                 "price": "99.00",
                 "stock": 3,
-                "similarity": 0.81,
             }
         ]
         product = ProductResponse(
@@ -333,17 +222,27 @@ class ChatRouteTests(unittest.TestCase):
             vendor_id=4,
             image_url=None,
         )
+        citation = ChatCitation(
+            source_id="S1",
+            title="Travel laptop",
+            doc_type="product",
+            product_id=17,
+            score=0.89,
+            retrieval_channels=["vector", "keyword"],
+        )
         with (
             patch(
                 "app.routes.chat.retrieve_chat_context",
                 return_value=RetrievedChatContext(
-                    product_context=context,
+                    knowledge_context=knowledge_context,
+                    product_context=product_context,
                     products=[product],
+                    citations=[citation],
                 ),
             ),
             patch(
                 "app.routes.chat.generate_assistant_reply",
-                return_value="This laptop is lightweight.",
+                return_value="This laptop is lightweight [S1].",
             ) as generate,
         ):
             response_status, response = self.request(
@@ -353,18 +252,28 @@ class ChatRouteTests(unittest.TestCase):
             )
 
         self.assertEqual(response_status, 200)
-        self.assertEqual(response["reply"], "This laptop is lightweight.")
+        self.assertEqual(response["reply"], "This laptop is lightweight [S1].")
+        self.assertEqual(response["retrieval_mode"], "hybrid")
         self.assertEqual(response["products"][0]["id"], 17)
+        self.assertEqual(response["citations"][0]["source_id"], "S1")
+        self.assertEqual(
+            response["citations"][0]["retrieval_channels"],
+            ["vector", "keyword"],
+        )
+        self.assertEqual(
+            generate.call_args.kwargs["knowledge_context"],
+            knowledge_context,
+        )
         self.assertEqual(
             generate.call_args.kwargs["product_context"],
-            context,
+            product_context,
         )
 
-    def test_semantic_search_failure_does_not_call_model_or_persist_chat(self):
+    def test_hybrid_search_failure_does_not_call_model_or_persist_chat(self):
         with (
             patch(
                 "app.routes.chat.retrieve_chat_context",
-                side_effect=SemanticProductSearchError("internal detail"),
+                side_effect=HybridRagSearchError("internal detail"),
             ),
             patch("app.routes.chat.generate_assistant_reply") as generate,
         ):

@@ -11,6 +11,15 @@ export interface ChatMessage {
   created_at: string;
 }
 
+export interface ChatCitation {
+  source_id: string;
+  title: string;
+  doc_type: "product" | "policy" | "account";
+  product_id: number | null;
+  score: number;
+  retrieval_channels: string[];
+}
+
 export interface ChatRequest {
   message: string;
   session_id?: string;
@@ -20,11 +29,31 @@ export interface ChatResponse {
   reply: string;
   session_id: string;
   products?: ProductResponse[];
+  citations?: ChatCitation[];
+  retrieval_mode?: string;
 }
 
 export interface ChatHistoryResponse {
   session_id: string;
   messages: ChatMessage[];
+}
+
+function isValidCitation(value: unknown): value is ChatCitation {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const citation = value as Record<string, unknown>;
+  return (
+    typeof citation.source_id === "string" &&
+    typeof citation.title === "string" &&
+    (citation.doc_type === "product" ||
+      citation.doc_type === "policy" ||
+      citation.doc_type === "account") &&
+    (citation.product_id === null ||
+      typeof citation.product_id === "number") &&
+    typeof citation.score === "number" &&
+    Array.isArray(citation.retrieval_channels)
+  );
 }
 
 export async function sendChatMessage(
@@ -41,7 +70,10 @@ export async function sendChatMessage(
     typeof response.reply !== "string" ||
     !response.reply.trim() ||
     typeof response.session_id !== "string" ||
-    (response.products !== undefined && !Array.isArray(response.products))
+    (response.products !== undefined && !Array.isArray(response.products)) ||
+    (response.citations !== undefined &&
+      (!Array.isArray(response.citations) ||
+        !response.citations.every(isValidCitation)))
   ) {
     throw new Error("The chat service returned an invalid response.");
   }

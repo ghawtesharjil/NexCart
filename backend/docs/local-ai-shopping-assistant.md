@@ -2,24 +2,33 @@
 
 ## Architecture
 
-The existing authenticated `/api/chat` endpoint, per-user session ownership,
-rate limit, history, and persistence remain in place. The agent selects
-server-defined read-only context providers from the customer's message:
+The authenticated `/api/chat` endpoint runs a unified **Hybrid RAG** pipeline
+backed by `chat_sessions`, `chat_messages`, and `chat_rate_limits`:
 
-- Product searches use the existing pgvector-backed
-  `search_products_semantically` service and public-product visibility rules.
-  Chat searches default to in-stock products and apply recognized category and
-  price limits.
+- Product and policy retrieval uses `search_hybrid_knowledge` (`app/core/hybrid_rag.py`),
+  combining **dense vector similarity** (`pgvector` cosine distance via
+  FastEmbed `RAG_EMBEDDING_MODEL`) and **keyword/lexical search** (PostgreSQL
+  `websearch_to_tsquery` + Okapi BM25 with 2x title weighting) over
+  `product_knowledge`.
+- Vector and lexical rankings are combined via weighted **Reciprocal Rank
+  Fusion (RRF)** and normalized score fusion (`RAG_VECTOR_WEIGHT`,
+  `RAG_KEYWORD_WEIGHT`, `RAG_RRF_K`), then reranked for exact title/phrase hits
+  and cross-checked against `public_products_query` so deleted or unapproved
+  vendor listings are never exposed.
 - Order lookups filter by the authenticated user's ID and expose only order
   status, timestamps, totals, and item summaries. Shipping addresses and
   payment identifiers are not sent to the model.
 - Cart and default-wishlist context is read-only. Chat does not call the
   existing list endpoints that create missing records.
 - Exact product ID lookups use the public product query for details and
-  availability, even when semantic search is disabled.
+  availability.
 - Return answers use the existing return service's seven-day, paid-and-delivered
   eligibility rules and can show only the authenticated customer's own recent
   return-request statuses.
+- Non-small-talk queries with zero qualifying retrieved sources return a clear
+  insufficient-evidence fallback instead of calling the LLM to guess. When
+  evidence exists, the LLM cites sources inline (`[S1]`, `[S2]`, ...) and
+  structured `citations` are returned alongside `products`.
 
 The model receives retrieved context as data; it does not select arbitrary
 tools, run SQL, or invoke state-changing operations. Chat is local-only and
@@ -67,6 +76,14 @@ should remain on D:. No Qwen download is needed when using the supplied GGUF.
 | `LOCAL_LLM_API_KEY` | Optional shared local API key; set it in both backend and server environments. |
 | `LOCAL_LLM_TIMEOUT_SECONDS` | Connect/read timeout ceiling, 1–300 seconds. |
 | `LOCAL_LLM_MAX_TOKENS` | Response cap, 1–4096 tokens. |
+| `LOCAL_LLM_TEMPERATURE` | Sampling temperature (default `0.15`). |
+| `RAG_EMBEDDING_MODEL` | FastEmbed model ID for `product_knowledge` (default `BAAI/bge-small-en-v1.5`). |
+| `RAG_KNOWLEDGE_INDEX_NAME` | Target knowledge index/table (`product_knowledge`). |
+| `RAG_VECTOR_WEIGHT` / `RAG_KEYWORD_WEIGHT` | Hybrid RRF + score fusion weights (defaults `0.55` / `0.45`). |
+| `RAG_VECTOR_TOP_K` / `RAG_KEYWORD_TOP_K` / `RAG_FINAL_TOP_K` | Candidate pool and final chunk count (defaults `12`, `12`, `5`). |
+| `RAG_RRF_K` / `RAG_BM25_K1` / `RAG_BM25_B` | Fusion constant and BM25 parameters (defaults `60`, `1.5`, `0.75`). |
+| `RAG_MIN_VECTOR_SIMILARITY` / `RAG_MIN_KEYWORD_SCORE` / `RAG_MIN_HYBRID_SCORE` | Grounding relevance cutoffs (defaults `0.35`, `0.12`, `0.18`). |
+| `RAG_LLM_FALLBACK_MODE` | Behavior when local LLM is offline (`error` or `extractive`, default `error`). |
 
 The API server's existing `CORS_ALLOWED_ORIGINS` must contain exact frontend
 origins. The browser communicates only with FastAPI; the llama.cpp server is

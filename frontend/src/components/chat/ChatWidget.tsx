@@ -7,18 +7,22 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth, type AuthStatus } from "@/components/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
 import {
-  sendGroundedChatMessage,
+  sendChatMessage,
+  type ChatCitation,
   type ChatRole,
-} from "@/lib/api/chatApi";
+} from "@/lib/api/chat";
 import { getChatErrorMessage } from "@/lib/chat-error-message.mjs";
 import { createChatSubmitLock } from "@/lib/chat-submit-lock.mjs";
+import { formatProductPrice } from "@/lib/format-product-price";
 import { getLoginPath } from "@/lib/auth/redirects";
+import type { ProductResponse } from "@/types/product";
 
 interface ChatBubble {
   id: string;
   role: ChatRole;
   content: string;
-  sourcesUsed?: number;
+  citations?: ChatCitation[];
+  products?: ProductResponse[];
 }
 
 const STARTER_PROMPTS = [
@@ -87,6 +91,7 @@ function ChatPanel({
   status,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatBubble[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +127,6 @@ function ChatPanel({
     setIsSending(true);
     shouldRefocusInput.current = true;
     const optimisticMessageId = `local-${localMessageId.current++}`;
-    const history = messages.map(({ role, content }) => ({ role, content }));
     setMessages((current) => [
       ...current,
       {
@@ -133,10 +137,11 @@ function ChatPanel({
     ]);
 
     try {
-      const response = await sendGroundedChatMessage(sessionActive, {
+      const response = await sendChatMessage(sessionActive, {
         message,
-        history,
+        ...(sessionId ? { session_id: sessionId } : {}),
       });
+      setSessionId(response.session_id);
       setInput("");
       setMessages((current) => [
         ...current,
@@ -144,7 +149,8 @@ function ChatPanel({
           id: `local-${localMessageId.current++}`,
           role: "assistant",
           content: response.reply,
-          sourcesUsed: response.sources_used,
+          citations: response.citations,
+          products: response.products,
         },
       ]);
     } catch (sendError) {
@@ -170,6 +176,7 @@ function ChatPanel({
 
   function startNewChat() {
     setMessages([]);
+    setSessionId(null);
     setInput("");
     setError(null);
   }
@@ -191,7 +198,7 @@ function ChatPanel({
             Sarvify Assistant
           </h2>
           <p className="text-xs text-muted">
-            Product and policy answers from our catalog
+            Hybrid catalog &amp; policy RAG assistant
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -248,7 +255,8 @@ function ChatPanel({
               How can we help?
             </p>
             <p className="mt-1 text-sm text-muted">
-              Ask about products, availability, shipping, returns, or payments.
+              Ask about products, availability, orders, shipping, returns, or
+              payments.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {STARTER_PROMPTS.map((prompt) => (
@@ -271,7 +279,7 @@ function ChatPanel({
             key={message.id}
           >
             <div
-              className={`flex max-w-[90%] flex-col gap-1 ${
+              className={`flex max-w-[90%] flex-col gap-1.5 ${
                 message.role === "user" ? "items-end" : "items-start"
               }`}
             >
@@ -284,11 +292,38 @@ function ChatPanel({
               >
                 {message.content}
               </p>
-              {message.sourcesUsed !== undefined && message.sourcesUsed > 0 && (
-                <span className="px-2 text-xs text-muted">
-                  {message.sourcesUsed} source
-                  {message.sourcesUsed === 1 ? "" : "s"} used
-                </span>
+              {message.products && message.products.length > 0 && (
+                <ul className="w-full space-y-1.5">
+                  {message.products.map((product) => (
+                    <li key={product.id}>
+                      <Link
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-brand hover:bg-white"
+                        href={`/products/${product.id}`}
+                        onClick={onClose}
+                      >
+                        <span className="truncate font-semibold text-foreground">
+                          {product.name}
+                        </span>
+                        <span className="shrink-0 font-medium text-brand">
+                          {formatProductPrice(Number(product.price))}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {message.citations && message.citations.length > 0 && (
+                <div className="flex flex-wrap gap-1 px-1">
+                  {message.citations.map((citation) => (
+                    <span
+                      className="rounded-md bg-soft px-1.5 py-0.5 text-[11px] text-muted"
+                      key={citation.source_id}
+                      title={`${citation.title} (${citation.retrieval_channels.join(" + ")})`}
+                    >
+                      [{citation.source_id}] {citation.title}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           </div>

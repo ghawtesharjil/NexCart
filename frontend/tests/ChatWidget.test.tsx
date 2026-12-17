@@ -9,11 +9,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatWidget } from "../src/components/chat/ChatWidget";
 import {
-  sendGroundedChatMessage,
+  sendChatMessage,
   type ChatResponse,
-} from "../src/lib/api/chatApi";
+} from "../src/lib/api/chat";
 
-vi.mock("next/link", () => ({ default: "a" }));
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/products",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/components/auth/auth-provider", () => ({
   useAuth: () => ({
     sessionActive: true,
@@ -22,8 +39,8 @@ vi.mock("@/components/auth/auth-provider", () => ({
     user: { id: 7, role: "customer" },
   }),
 }));
-vi.mock("@/lib/api/chatApi", () => ({
-  sendGroundedChatMessage: vi.fn(),
+vi.mock("@/lib/api/chat", () => ({
+  sendChatMessage: vi.fn(),
 }));
 
 const STARTER_PROMPTS = [
@@ -36,30 +53,13 @@ function openChat() {
   fireEvent.click(screen.getByRole("button", { name: "Chat with us" }));
 }
 
-async function submitMessageWithSources(sourcesUsed: number) {
-  vi.mocked(sendGroundedChatMessage).mockResolvedValueOnce({
-    reply: "Assistant response",
-    sources_used: sourcesUsed,
-  });
-  render(<ChatWidget />);
-  openChat();
-
-  const input = screen.getByRole("textbox", { name: "Your message" });
-  fireEvent.change(input, { target: { value: "Hello" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  await screen.findByText("Assistant response");
-  await waitFor(() => {
-    expect(document.activeElement).toBe(input);
-  });
-}
-
 describe("ChatWidget", () => {
   beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
       value: vi.fn(),
     });
-    vi.mocked(sendGroundedChatMessage).mockReset();
+    vi.mocked(sendChatMessage).mockReset();
   });
 
   afterEach(() => {
@@ -77,9 +77,9 @@ describe("ChatWidget", () => {
     }
   });
 
-  it("sends a starter prompt, hides the chips, and refocuses the input", async () => {
+  it("sends a starter prompt, tracks session_id, and refocuses the input", async () => {
     let resolveResponse!: (response: ChatResponse) => void;
-    vi.mocked(sendGroundedChatMessage).mockReturnValueOnce(
+    vi.mocked(sendChatMessage).mockReturnValueOnce(
       new Promise<ChatResponse>((resolve) => {
         resolveResponse = resolve;
       }),
@@ -93,28 +93,104 @@ describe("ChatWidget", () => {
     expect(screen.getByText(prompt)).toBeTruthy();
     expect(screen.getByText("Thinking...")).toBeTruthy();
     expect(screen.queryByRole("button", { name: prompt })).toBeNull();
-    expect(sendGroundedChatMessage).toHaveBeenCalledWith(
-      true,
-      { message: prompt, history: [] },
-    );
+    expect(sendChatMessage).toHaveBeenCalledWith(true, { message: prompt });
 
-    resolveResponse({ reply: "Here are some products.", sources_used: 1 });
-    await screen.findByText("Here are some products.");
+    resolveResponse({
+      reply: "Here are some products [S1].",
+      session_id: "11111111-1111-4111-8111-111111111111",
+      citations: [],
+      products: [],
+      retrieval_mode: "hybrid",
+    });
+    await screen.findByText("Here are some products [S1].");
     const input = screen.getByRole("textbox", { name: "Your message" });
     await waitFor(() => {
       expect(document.activeElement).toBe(input);
     });
+
+    vi.mocked(sendChatMessage).mockResolvedValueOnce({
+      reply: "Follow-up answer.",
+      session_id: "11111111-1111-4111-8111-111111111111",
+      citations: [],
+      products: [],
+      retrieval_mode: "hybrid",
+    });
+    fireEvent.change(input, { target: { value: "Tell me more" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await screen.findByText("Follow-up answer.");
+    expect(sendChatMessage).toHaveBeenLastCalledWith(true, {
+      message: "Tell me more",
+      session_id: "11111111-1111-4111-8111-111111111111",
+    });
   });
 
-  it("hides the source badge for zero-source assistant replies", async () => {
-    await submitMessageWithSources(0);
+  it("renders grounded citations and linked product cards", async () => {
+    vi.mocked(sendChatMessage).mockResolvedValueOnce({
+      reply: "Try Logitech M331 [S1].",
+      session_id: "22222222-2222-4222-8222-222222222222",
+      citations: [
+        {
+          source_id: "S1",
+          title: "Logitech M331",
+          doc_type: "product",
+          product_id: 14,
+          score: 0.87,
+          retrieval_channels: ["vector", "keyword"],
+        },
+      ],
+      products: [
+        {
+          id: 14,
+          name: "Logitech M331",
+          description: "Quiet wireless mouse",
+          price: "1299.00",
+          stock: 5,
+          category: "Computer Accessories",
+          vendor_id: 2,
+          image_url: null,
+        },
+      ],
+      retrieval_mode: "hybrid",
+    });
 
-    expect(screen.queryByText(/sources? used/i)).toBeNull();
+    render(<ChatWidget />);
+    openChat();
+
+    const input = screen.getByRole("textbox", { name: "Your message" });
+    fireEvent.change(input, { target: { value: "quiet wireless mouse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await screen.findByText("Try Logitech M331 [S1].");
+    expect(screen.getByText("[S1] Logitech M331")).toBeTruthy();
+    const productLink = screen.getByRole("link", { name: /Logitech M331/i });
+    expect(productLink.getAttribute("href")).toBe("/products/14");
   });
 
-  it("shows the source badge for grounded assistant replies", async () => {
-    await submitMessageWithSources(2);
+  it("resets session_id when starting a new chat", async () => {
+    vi.mocked(sendChatMessage).mockResolvedValue({
+      reply: "First answer",
+      session_id: "33333333-3333-4333-8333-333333333333",
+      citations: [],
+      products: [],
+      retrieval_mode: "hybrid",
+    });
 
-    expect(screen.getByText("2 sources used")).toBeTruthy();
+    render(<ChatWidget />);
+    openChat();
+    const input = screen.getByRole("textbox", { name: "Your message" });
+    fireEvent.change(input, { target: { value: "Hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await screen.findByText("First answer");
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a new chat" }));
+    const freshInput = screen.getByRole("textbox", { name: "Your message" });
+    fireEvent.change(freshInput, { target: { value: "Shipping policy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => {
+      expect(sendChatMessage).toHaveBeenLastCalledWith(true, {
+        message: "Shipping policy",
+      });
+    });
   });
 });

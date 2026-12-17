@@ -1,5 +1,6 @@
 from sqlalchemy import text
 
+from app.core.rag_config import get_rag_settings
 from app.database import SessionLocal
 from app.models import Product, ProductKnowledge
 from app.services.knowledge_sync import (
@@ -237,8 +238,10 @@ def main() -> None:
             db.query(ProductKnowledge).delete(synchronize_session=False)
             db.add_all(records)
 
+    settings = get_rag_settings()
     print(
-        f"Refreshed {len(records)} product_knowledge rows "
+        f"Refreshed {len(records)} {settings.knowledge_index_name} rows "
+        f"using {settings.embedding_model} "
         f"({len(documents) - len(POLICY_DOCUMENTS)} products, "
         f"{len(POLICY_DOCUMENTS)} policies)."
     )

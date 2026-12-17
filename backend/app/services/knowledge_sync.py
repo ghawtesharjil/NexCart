@@ -7,11 +7,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.product_embeddings import get_cached_embedding_model
+from app.core.rag_config import get_rag_settings
 from app.database import SessionLocal
 from app.models import Product, ProductKnowledge
 
-EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
-EMBEDDING_DIMENSIONS = 384
 REFRESH_LOCK_ID = 1313164099
 
 
@@ -59,7 +58,8 @@ def embed_knowledge_documents(
     if not documents:
         return []
 
-    embedder = get_cached_embedding_model(EMBEDDING_MODEL)
+    settings = get_rag_settings()
+    embedder = get_cached_embedding_model(settings.embedding_model)
     texts = [
         f"{document['title']}\n{document['content']}"
         for document in documents
@@ -73,10 +73,10 @@ def embed_knowledge_documents(
             f"FastEmbed returned {len(vectors)} vectors for "
             f"{len(documents)} knowledge documents."
         )
-    if any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
+    if any(len(vector) != settings.embedding_dimensions for vector in vectors):
         raise ValueError(
-            f"{EMBEDDING_MODEL} must return "
-            f"{EMBEDDING_DIMENSIONS}-dimensional vectors."
+            f"{settings.embedding_model} must return "
+            f"{settings.embedding_dimensions}-dimensional vectors."
         )
     return vectors
 

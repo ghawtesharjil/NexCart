@@ -12,33 +12,40 @@ from app.core.chat_service import (
     contains_sensitive_credentials,
 )
 from app.core.customer_order_service import get_customer_orders
+from app.core.hybrid_rag import HybridSearchHit, search_hybrid_knowledge
 from app.core.local_llm_client import (
     LocalLLMProviderError,
     generate_local_reply,
 )
 from app.core.product_eligibility import public_products_query
-from app.core.product_embeddings import (
-    semantic_product_search_enabled,
-)
+from app.core.rag_config import get_rag_settings
 from app.core.return_service import (
     RETURN_WINDOW,
     list_customer_return_requests,
 )
-from app.core.semantic_product_search import (
-    product_context_for_chat,
-    product_context_for_product,
-    search_products_semantically,
-)
 from app.models import Cart, CartItem, Product, User, Wishlist
 from app.schemas import (
     MAX_SEMANTIC_PRODUCT_PRICE,
+    ChatCitation,
     ProductResponse,
-    SemanticProductSearchRequest,
 )
 from app.services import wishlist_service
 
 logger = logging.getLogger(__name__)
 
+INSUFFICIENT_EVIDENCE_REPLY = (
+    "I couldn't find matching information in Sarvify's product catalog or "
+    "store policy knowledge base for that request. Please try a specific "
+    "product name, category, order ID, or ask about shipping, returns, or "
+    "payments."
+)
+
+_SMALL_TALK = re.compile(
+    r"^(?:hi|hello|hey|good\s+morning|good\s+afternoon|good\s+evening|"
+    r"thanks?|thank\s+you|how\s+are\s+you|what'?s\s+up)"
+    r"(?:\s+there)?[.!?,\s]*$",
+    re.IGNORECASE,
+)
 _ORDER_INTENT = re.compile(
     r"\border\b|\borders\b|\bshipment\b|\bpackage\b|\btracking\b|"
     r"\btrack\s+(?:my|an?|the)\s+(?:order|package|shipment)\b|"
@@ -52,6 +59,13 @@ _WISHLIST_INTENT = re.compile(
     re.IGNORECASE,
 )
 _RETURN_INTENT = re.compile(r"\b(?:return|refund)\b", re.IGNORECASE)
+_POLICY_INTENT = re.compile(
+    r"\b(?:policy|policies|shipping|delivery|return|refund|payment|"
+    r"razorpay|upi|support|terms|privacy|navigation|checkout|cancel|"
+    r"cancellation|account|notifications|where\s+(?:is|can|do)|"
+    r"how\s+(?:do|can|should)\s+i)\b",
+    re.IGNORECASE,
+)
 _PRODUCT_INTENT = re.compile(
     r"\b(?:product|products|item|items|buy|shop|find|search|recommend|"
     r"suggest|looking for|show me|stock|in stock|out of stock|unavailable|"
@@ -101,10 +115,18 @@ _OUT_OF_STOCK = re.compile(
 
 @dataclass
 class RetrievedChatContext:
+    knowledge_context: list[dict[str, object]] | None = None
     product_context: list[dict[str, object]] | None = None
     products: list[ProductResponse] = field(default_factory=list)
+    citations: list[ChatCitation] = field(default_factory=list)
     business_context: dict[str, object] | None = None
     customer_context: dict[str, object] | None = None
+    is_small_talk: bool = False
+    insufficient_evidence: bool = False
+
+
+def is_small_talk(message: str) -> bool:
+    return _SMALL_TALK.fullmatch(" ".join(message.split())) is not None
 
 
 def _has_product_intent(message: str) -> bool:
@@ -115,7 +137,7 @@ def _intents(
     message: str,
     history: list[dict[str, str]],
 ) -> set[str]:
-    intents = set()
+    intents: set[str] = set()
     if _ORDER_INTENT.search(message):
         intents.add("orders")
     if _CART_INTENT.search(message):
@@ -124,6 +146,8 @@ def _intents(
         intents.add("wishlist")
     if _RETURN_INTENT.search(message):
         intents.add("returns")
+    if _POLICY_INTENT.search(message):
+        intents.add("policy")
     if _has_product_intent(message):
         intents.add("products")
     elif _PRODUCT_FOLLOW_UP.search(message):
@@ -202,6 +226,24 @@ def _product_filters(db: Session, message: str) -> dict[str, object]:
         filters.pop("min_price")
         filters.pop("max_price")
     return filters
+
+
+def _product_context_for_product(
+    product: ProductResponse,
+    *,
+    tool: str,
+) -> dict[str, object]:
+    return {
+        "tool": tool,
+        "found": True,
+        "id": product.id,
+        "name": product.name,
+        "category": product.category,
+        "description": (product.description or "")[:500],
+        "price": str(product.price),
+        "stock": product.stock,
+        "availability": "in_stock" if product.stock > 0 else "out_of_stock",
+    }
 
 
 def _order_context(
@@ -338,7 +380,7 @@ def _return_policy_context() -> dict[str, object]:
             "return_window_days": RETURN_WINDOW.days,
             "return_window_starts": "delivery",
             "approved_return_refund_scope": "full_order",
-        }
+        },
     }
 
 
@@ -376,78 +418,221 @@ def _customer_return_context(
     }
 
 
+def _contextual_search_query(
+    message: str,
+    history: list[dict[str, str]],
+) -> str:
+    if not _PRODUCT_FOLLOW_UP.search(message) and len(message.split()) > 3:
+        return message
+    recent_user_turns = [
+        entry["content"]
+        for entry in history
+        if entry.get("role") == "user" and isinstance(entry.get("content"), str)
+    ][-2:]
+    if not recent_user_turns:
+        return message
+    return " ".join([*recent_user_turns, message])
+
+
+def _apply_hybrid_hits(
+    context: RetrievedChatContext,
+    hits: list[HybridSearchHit],
+) -> None:
+    if not hits:
+        return
+
+    knowledge_entries: list[dict[str, object]] = []
+    product_entries: list[dict[str, object]] = []
+    products: list[ProductResponse] = []
+    citations: list[ChatCitation] = []
+    seen_product_ids: set[int] = set()
+
+    for index, hit in enumerate(hits, start=1):
+        source_id = f"S{index}"
+        knowledge_entries.append(
+            {
+                "source_id": source_id,
+                "doc_type": hit.doc_type,
+                "title": hit.title,
+                "content": hit.content[:800],
+                "in_stock": hit.in_stock,
+                "hybrid_score": hit.hybrid_score,
+                "retrieval_channels": list(hit.retrieval_channels),
+            }
+        )
+        citations.append(
+            ChatCitation(
+                source_id=source_id,
+                title=hit.title,
+                doc_type=hit.doc_type,
+                product_id=hit.product_id,
+                score=hit.hybrid_score,
+                retrieval_channels=list(hit.retrieval_channels),
+            )
+        )
+        if hit.product is not None and hit.product.id not in seen_product_ids:
+            seen_product_ids.add(hit.product.id)
+            product_response = ProductResponse.model_validate(hit.product)
+            products.append(product_response)
+            product_entries.append(
+                {
+                    **_product_context_for_product(
+                        product_response,
+                        tool="hybrid_rag_search",
+                    ),
+                    "source_id": source_id,
+                    "hybrid_score": hit.hybrid_score,
+                }
+            )
+
+    context.knowledge_context = knowledge_entries
+    context.citations = citations
+    if product_entries:
+        context.product_context = product_entries
+        context.products = products[:5]
+
+
 def retrieve_chat_context(
     db: Session,
     current_user: User,
     message: str,
     history: list[dict[str, str]],
 ) -> RetrievedChatContext:
+    """Retrieve hybrid RAG knowledge, live product details, and user-scoped context."""
     intents = _intents(message, history)
-    context = RetrievedChatContext()
+    small_talk = is_small_talk(message) and not intents
+    context = RetrievedChatContext(is_small_talk=small_talk)
+    if small_talk:
+        return context
 
     if "returns" in intents:
         context.business_context = _return_policy_context()
 
-    if "products" in intents:
-        product_id_match = _PRODUCT_ID.search(message)
-        if product_id_match:
-            product_id = int(product_id_match.group(1))
-            tool = (
-                "check_product_availability"
-                if _PRODUCT_AVAILABILITY_INTENT.search(message)
-                else "get_product_details"
-            )
-            product = (
-                public_products_query(db)
-                .filter(Product.id == product_id)
-                .first()
-            )
-            if product is None:
-                context.product_context = [
-                    {
-                        "tool": tool,
-                        "found": False,
-                        "product_id": product_id,
-                    }
-                ]
-            else:
-                product_response = ProductResponse.model_validate(product)
-                context.products = [product_response]
-                context.product_context = [
-                    product_context_for_product(
-                        product_response,
-                        tool=tool,
-                    )
-                ]
-        elif semantic_product_search_enabled():
-            filters = _product_filters(db, message)
-            results = search_products_semantically(
+    product_id_match = _PRODUCT_ID.search(message) if "products" in intents else None
+    if product_id_match:
+        product_id = int(product_id_match.group(1))
+        tool = (
+            "check_product_availability"
+            if _PRODUCT_AVAILABILITY_INTENT.search(message)
+            else "get_product_details"
+        )
+        product = (
+            public_products_query(db)
+            .filter(Product.id == product_id)
+            .first()
+        )
+        if product is None:
+            context.product_context = [
+                {
+                    "tool": tool,
+                    "found": False,
+                    "product_id": product_id,
+                }
+            ]
+        else:
+            product_response = ProductResponse.model_validate(product)
+            context.products = [product_response]
+            context.product_context = [
+                _product_context_for_product(product_response, tool=tool)
+            ]
+            context.citations = [
+                ChatCitation(
+                    source_id="S1",
+                    title=product_response.name,
+                    doc_type="product",
+                    product_id=product_response.id,
+                    score=1.0,
+                    retrieval_channels=["exact_id"],
+                )
+            ]
+    else:
+        has_account_only_intent = bool(
+            intents & {"orders", "cart", "wishlist"}
+        ) and not (intents & {"products", "policy", "returns"})
+        if not has_account_only_intent:
+            doc_types = None
+            product_filters: dict[str, object] = {}
+            if (
+                "products" in intents
+                and "policy" not in intents
+                and "returns" not in intents
+            ):
+                doc_types = ("product",)
+                product_filters = _product_filters(db, message)
+            elif (
+                ("policy" in intents or "returns" in intents)
+                and "products" not in intents
+            ):
+                doc_types = ("policy",)
+
+            search_query = _contextual_search_query(message, history)
+            hits = search_hybrid_knowledge(
                 db,
-                SemanticProductSearchRequest(query=message, **filters),
+                search_query,
+                doc_types=doc_types,
+                **product_filters,
             )
-            context.product_context = product_context_for_chat(results)
-            context.products = [match.product for match in results.items]
+            _apply_hybrid_hits(context, hits)
 
-    if current_user.role != "customer":
-        return context
+    if current_user.role == "customer":
+        customer_contexts = []
+        if "orders" in intents:
+            customer_contexts.append(
+                _order_context(db, current_user, message)
+            )
+        if "cart" in intents:
+            customer_contexts.append(_cart_context(db, current_user))
+        if "wishlist" in intents:
+            customer_contexts.append(_wishlist_context(db, current_user))
+        if "returns" in intents:
+            customer_contexts.append(
+                _customer_return_context(db, current_user, message)
+            )
 
-    customer_contexts = []
-    if "orders" in intents:
-        customer_contexts.append(
-            _order_context(db, current_user, message)
-        )
-    if "cart" in intents:
-        customer_contexts.append(_cart_context(db, current_user))
-    if "wishlist" in intents:
-        customer_contexts.append(_wishlist_context(db, current_user))
-    if "returns" in intents:
-        customer_contexts.append(
-            _customer_return_context(db, current_user, message)
-        )
+        if customer_contexts:
+            context.customer_context = {"account_data": customer_contexts}
 
-    if customer_contexts:
-        context.customer_context = {"account_data": customer_contexts}
+    context.insufficient_evidence = (
+        not context.is_small_talk
+        and not context.knowledge_context
+        and not context.product_context
+        and context.business_context is None
+        and context.customer_context is None
+    )
     return context
+
+
+def _extractive_fallback_reply(
+    *,
+    knowledge_context: list[dict[str, object]] | None,
+    product_context: list[dict[str, object]] | None,
+    business_context: dict[str, object] | None,
+) -> str | None:
+    if knowledge_context:
+        lines = []
+        for entry in knowledge_context[:3]:
+            source_id = entry.get("source_id", "S1")
+            title = entry.get("title", "Source")
+            content = str(entry.get("content", "")).strip()
+            snippet = " ".join(content.split())[:220]
+            lines.append(f"[{source_id}] {title}: {snippet}")
+        return "\n".join(lines)
+    if product_context:
+        first = product_context[0]
+        if first.get("found") is False:
+            return f"Product #{first.get('product_id')} was not found in the active catalog."
+        return (
+            f"{first.get('name')} ({first.get('category')}) — "
+            f"₹{first.get('price')}, stock: {first.get('stock')}."
+        )
+    if business_context and "return_policy" in business_context:
+        policy = business_context["return_policy"]
+        return (
+            f"Paid and delivered orders are eligible for a full-order return "
+            f"request within {policy.get('return_window_days', 7)} calendar days "
+            "of delivery."
+        )
+    return None
 
 
 def _local_error(error: LocalLLMProviderError) -> ChatServiceError:
@@ -480,9 +665,11 @@ def _local_error(error: LocalLLMProviderError) -> ChatServiceError:
 async def generate_assistant_reply(
     history: list[dict[str, str]],
     *,
+    knowledge_context: list[dict[str, object]] | None = None,
     product_context: list[dict[str, object]] | None = None,
     business_context: dict[str, object] | None = None,
     customer_context: dict[str, object] | None = None,
+    insufficient_evidence: bool = False,
 ) -> str:
     if any(
         contains_sensitive_credentials(message["content"])
@@ -493,20 +680,37 @@ async def generate_assistant_reply(
             "Remove passwords, access tokens, API keys, and payment details before sending.",
         )
 
+    if insufficient_evidence:
+        return INSUFFICIENT_EVIDENCE_REPLY
+
     try:
         reply = await generate_local_reply(
             history,
             SYSTEM_INSTRUCTION,
+            knowledge_context=knowledge_context,
             product_context=product_context,
             business_context=business_context,
             customer_context=customer_context,
         )
     except LocalLLMProviderError as error:
+        settings = get_rag_settings()
+        if settings.llm_fallback_mode == "extractive":
+            fallback = _extractive_fallback_reply(
+                knowledge_context=knowledge_context,
+                product_context=product_context,
+                business_context=business_context,
+            )
+            if fallback:
+                logger.warning(
+                    "Local LLM failed (%s); returning extractive grounded fallback",
+                    error.category,
+                )
+                return fallback
         logger.warning(
             "Local chat provider failed category=%s",
             error.category,
         )
         raise _local_error(error) from None
 
-    logger.info("Chat request completed provider=local")
+    logger.info("Chat request completed provider=local retrieval=hybrid")
     return reply

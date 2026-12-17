@@ -35,6 +35,7 @@ class LocalLLMClientTests(unittest.IsolatedAsyncioTestCase):
                 return await generate_local_reply(
                     [{"role": "user", "content": "Hello"}],
                     "Use retrieved facts only.",
+                    knowledge_context=[{"source_id": "S1", "title": "Shipping", "content": "₹49"}],
                     product_context=[{"name": "Test product"}],
                     business_context={"return_window_days": 7},
                 )
@@ -76,6 +77,7 @@ class LocalLLMClientTests(unittest.IsolatedAsyncioTestCase):
             observed["authorization"],
             "Bearer test-only-local-key",
         )
+        self.assertIn("Server-retrieved knowledge_sources JSON", observed["payload"]["messages"][0]["content"])
         self.assertIn("Server-retrieved catalog_products JSON", observed["payload"]["messages"][0]["content"])
         self.assertIn("Server-retrieved business_context JSON", observed["payload"]["messages"][0]["content"])
 
