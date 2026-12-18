@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models import Order, OrderItem, Product
 
 
-def restore_order_stock(db: Session, order: Order) -> list[int]:
+def restore_order_stock(db: Session, order: Order) -> None:
     items = (
         db.query(OrderItem)
         .filter(OrderItem.order_id == order.id)
@@ -34,5 +34,3 @@ def restore_order_stock(db: Session, order: Order) -> list[int]:
 
     for item in items:
         products[item.product_id].stock += item.quantity
-
-    return product_ids

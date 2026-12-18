@@ -1,13 +1,11 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-import logging
 import math
 from typing import Literal
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     File,
     HTTPException,
@@ -47,18 +45,11 @@ from app.core.product_image_storage import (
     validate_product_image,
 )
 from app.core.product_eligibility import public_products_query
-from app.core.product_embeddings import (
-    ProductEmbeddingConfigurationError,
-    semantic_product_search_enabled,
-    sync_product_embedding_in_background,
-)
 from app.database import get_db
-from app.services.knowledge_sync import sync_product_knowledge
 from app.models import (
     Product,
     ProductImageCleanup,
     ProductImageCleanupRequeueAudit,
-    ProductKnowledge,
     User,
 )
 from app.schemas import (
@@ -77,8 +68,6 @@ router = APIRouter(
     prefix="/products",
     tags=["Products"]
 )
-
-logger = logging.getLogger(__name__)
 
 CLEANUP_ERROR_CODES = {
     "CloudinaryConfigurationError",
@@ -145,25 +134,6 @@ def _get_cleanup_requeue_history(
     )
 
 
-def _schedule_product_embedding_sync(
-    background_tasks: BackgroundTasks,
-    product_id: int,
-) -> None:
-    try:
-        enabled = semantic_product_search_enabled()
-    except ProductEmbeddingConfigurationError as error:
-        logger.error(
-            "Product embedding sync was not scheduled error_type=%s",
-            type(error).__name__,
-        )
-        return
-    if enabled:
-        background_tasks.add_task(
-            sync_product_embedding_in_background,
-            product_id,
-        )
-
-
 # 1. Create a product
 @router.post(
     "",
@@ -178,7 +148,6 @@ def _schedule_product_embedding_sync(
 )
 def create_product(
     product: ProductCreate,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_product_manager)
 ):
@@ -197,8 +166,6 @@ def create_product(
 
     db.add(db_product)
     db.commit()
-    background_tasks.add_task(sync_product_knowledge, db_product.id)
-    _schedule_product_embedding_sync(background_tasks, db_product.id)
     db.refresh(db_product)
 
     return db_product
@@ -699,7 +666,6 @@ def get_product(
 def update_product(
     product_id: int,
     product_data: ProductUpdate,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_product_manager)
 ):
@@ -726,21 +692,11 @@ def update_product(
                 )
 
         update_data = product_data.model_dump(exclude_unset=True)
-        embedding_content_changed = any(
-            field in update_data
-            for field in ("name", "description", "category")
-        )
 
         for key, value in update_data.items():
             setattr(product, key, value)
 
         db.commit()
-        background_tasks.add_task(sync_product_knowledge, product.id)
-        if embedding_content_changed:
-            _schedule_product_embedding_sync(
-                background_tasks,
-                product.id,
-            )
         db.refresh(product)
 
         return product
@@ -756,7 +712,6 @@ def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_product_manager),
-    background_tasks: BackgroundTasks = None,
 ):
     product = (
         db.query(Product)
@@ -792,18 +747,11 @@ def delete_product(
                 "The product was deleted, but its image could not be queued "
                 "for cleanup because its storage ID was unavailable."
             )
-        db.query(ProductKnowledge).filter(
-            ProductKnowledge.product_id == product.id,
-            ProductKnowledge.doc_type == "product",
-        ).delete(synchronize_session=False)
         db.delete(product)
         db.commit()
     except (SQLAlchemyError, ValueError):
         db.rollback()
         raise
-
-    if background_tasks is not None:
-        background_tasks.add_task(sync_product_knowledge, product_id)
 
     if cleanup_job is not None:
         cleanup_warning = process_product_image_cleanup_job(db, cleanup_job.id)

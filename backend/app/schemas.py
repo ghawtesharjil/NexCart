@@ -1,5 +1,4 @@
 from datetime import datetime
-from uuid import UUID
 from pydantic import EmailStr
 from typing import Literal
 from datetime import datetime
@@ -15,7 +14,7 @@ from pydantic import (
 from typing import Optional
 from decimal import Decimal
 
-MAX_SEMANTIC_PRODUCT_PRICE = Decimal("99999999.99")
+MAX_PRODUCT_PRICE = Decimal("99999999.99")
 
 
 class ProductCreate(BaseModel):
@@ -104,12 +103,12 @@ class SemanticProductSearchRequest(BaseModel):
     min_price: Optional[Decimal] = Field(
         default=None,
         ge=0,
-        le=MAX_SEMANTIC_PRODUCT_PRICE,
+        le=MAX_PRODUCT_PRICE,
     )
     max_price: Optional[Decimal] = Field(
         default=None,
         ge=0,
-        le=MAX_SEMANTIC_PRODUCT_PRICE,
+        le=MAX_PRODUCT_PRICE,
     )
     in_stock: Optional[bool] = True
     page: int = Field(default=1, ge=1, le=50)
@@ -792,44 +791,3 @@ class PaymentStatusResponse(BaseModel):
         "unknown",
     ]
     payment_status: str
-
-
-class ChatRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        str_strip_whitespace=True,
-    )
-
-    message: StrictStr = Field(min_length=1, max_length=4000)
-    session_id: UUID | None = None
-
-
-class ChatCitation(BaseModel):
-    source_id: str = Field(min_length=1, max_length=16)
-    title: str = Field(min_length=1, max_length=255)
-    doc_type: Literal["product", "policy", "account"]
-    product_id: int | None = None
-    score: float = Field(ge=0.0, le=1.0)
-    retrieval_channels: list[str] = Field(default_factory=list)
-
-
-class ChatResponse(BaseModel):
-    reply: str = Field(min_length=1, max_length=12000)
-    session_id: UUID
-    products: list[ProductResponse] = Field(default_factory=list, max_length=5)
-    citations: list[ChatCitation] = Field(default_factory=list, max_length=10)
-    retrieval_mode: str = "hybrid"
-
-
-class ChatMessageResponse(BaseModel):
-    id: int
-    role: Literal["user", "assistant"]
-    content: str
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class ChatHistoryResponse(BaseModel):
-    session_id: UUID
-    messages: list[ChatMessageResponse] = Field(max_length=100)

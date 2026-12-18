@@ -2,7 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.coupon_service import (
@@ -33,7 +33,6 @@ from app.core.product_eligibility import (
     is_approved_vendor,
     lock_product_vendors
 )
-from app.services.knowledge_sync import sync_product_knowledge
 from app.schemas import (
     OrderCreate,
     OrderResponse,
@@ -77,7 +76,6 @@ def create_order(
     order_data: OrderCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_customer),
-    background_tasks: BackgroundTasks = None,
 ):
     try:
         cart = (
@@ -243,9 +241,6 @@ def create_order(
             )
 
         db.commit()
-        if background_tasks is not None:
-            for product_id in sorted(quantities_by_product):
-                background_tasks.add_task(sync_product_knowledge, product_id)
         db.refresh(new_order)
 
         return new_order
@@ -348,7 +343,6 @@ def cancel_order(
     order_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_customer),
-    background_tasks: BackgroundTasks = None,
 ):
     order = (
         db.query(Order)
@@ -392,7 +386,7 @@ def cancel_order(
         )
 
     try:
-        restored_product_ids = restore_order_stock(db, order)
+        restore_order_stock(db, order)
         release_coupon_reservation(db, order.id)
         previous_status = order.status
         order.status = "cancelled"
@@ -414,9 +408,6 @@ def cancel_order(
         )
 
         db.commit()
-        if background_tasks is not None:
-            for product_id in restored_product_ids:
-                background_tasks.add_task(sync_product_knowledge, product_id)
         db.refresh(order)
 
         return order

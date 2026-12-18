@@ -16,7 +16,6 @@ from app.routes import reviews
 from app.routes import coupons
 from app.routes import returns
 from app.routes import notifications
-from app.routes import chat
 from app.routes import health
 
 
@@ -41,8 +40,6 @@ Base.metadata.create_all(
         for table in Base.metadata.tables.values()
         if table.name
         not in {
-            models.ProductEmbedding.__tablename__,
-            models.ProductKnowledge.__tablename__,
             models.ProductImageCleanup.__tablename__,
             models.ProductImageCleanupRequeueAudit.__tablename__,
             models.Wishlist.__tablename__,
@@ -53,9 +50,6 @@ Base.metadata.create_all(
             models.OrderStatusEvent.__tablename__,
             models.ReturnRequest.__tablename__,
             models.Notification.__tablename__,
-            models.ChatSession.__tablename__,
-            models.ChatMessage.__tablename__,
-            models.ChatRateLimit.__tablename__,
             models.RazorpayWebhookEvent.__tablename__,
         }
     ],
@@ -85,7 +79,6 @@ app.include_router(reviews.router)
 app.include_router(coupons.router)
 app.include_router(returns.router)
 app.include_router(notifications.router)
-app.include_router(chat.router)
 app.include_router(health.router)
 
 # Root endpoint

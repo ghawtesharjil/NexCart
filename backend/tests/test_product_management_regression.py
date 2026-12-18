@@ -3,16 +3,14 @@ from decimal import Decimal
 from uuid import uuid4
 
 from fastapi import HTTPException
-from fastapi import BackgroundTasks
 from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from unittest.mock import patch
 
 from app.core.dependencies import get_product_manager
 from app.database import Base
-from app.models import Product, ProductKnowledge, User
+from app.models import Product, User
 from app.routes import products
 from app.schemas import ProductCreate, ProductUpdate
 
@@ -105,7 +103,6 @@ class ProductManagementRegressionTests(unittest.TestCase):
                 stock=4,
                 category="Regression",
             ),
-            BackgroundTasks(),
             self.session,
             self.vendor,
         )
@@ -125,7 +122,6 @@ class ProductManagementRegressionTests(unittest.TestCase):
         updated = products.update_product(
             self.own_product.id,
             ProductUpdate(price=35, stock=8),
-            BackgroundTasks(),
             self.session,
             self.vendor,
         )
@@ -136,7 +132,6 @@ class ProductManagementRegressionTests(unittest.TestCase):
             products.update_product(
                 self.foreign_product.id,
                 ProductUpdate(name="Unauthorized change"),
-                BackgroundTasks(),
                 self.session,
                 self.vendor,
             )
@@ -159,134 +154,6 @@ class ProductManagementRegressionTests(unittest.TestCase):
         )
         self.assertEqual(deletion["message"], "Product deleted successfully")
         self.assertIsNone(self.session.get(Product, created.id))
-
-    def test_create_and_semantic_field_updates_schedule_embedding_sync(self):
-        create_tasks = BackgroundTasks()
-        with patch(
-            "app.routes.products.semantic_product_search_enabled",
-            return_value=True,
-        ):
-            created = products.create_product(
-                ProductCreate(
-                    name="Fresh listing",
-                    description="New local embedding",
-                    price=39.99,
-                    stock=2,
-                    category="Regression",
-                ),
-                create_tasks,
-                self.session,
-                self.vendor,
-            )
-
-        self.assertEqual(
-            [task.func for task in create_tasks.tasks],
-            [
-                products.sync_product_knowledge,
-                products.sync_product_embedding_in_background,
-            ],
-        )
-        self.assertTrue(
-            all(task.args == (created.id,) for task in create_tasks.tasks)
-        )
-
-        inventory_tasks = BackgroundTasks()
-        content_tasks = BackgroundTasks()
-        with patch(
-            "app.routes.products.semantic_product_search_enabled",
-            return_value=True,
-        ):
-            products.update_product(
-                created.id,
-                ProductUpdate(stock=5),
-                inventory_tasks,
-                self.session,
-                self.vendor,
-            )
-            products.update_product(
-                created.id,
-                ProductUpdate(description="Updated searchable text"),
-                content_tasks,
-                self.session,
-                self.vendor,
-            )
-
-        self.assertEqual(
-            [task.func for task in inventory_tasks.tasks],
-            [products.sync_product_knowledge],
-        )
-        self.assertEqual(
-            {task.func for task in content_tasks.tasks},
-            {
-                products.sync_product_embedding_in_background,
-                products.sync_product_knowledge,
-            },
-        )
-        self.assertTrue(
-            all(task.args == (created.id,) for task in content_tasks.tasks)
-        )
-
-    def test_product_lifecycle_schedules_knowledge_sync_and_deletes_document(self):
-        create_tasks = BackgroundTasks()
-        with patch(
-            "app.routes.products.semantic_product_search_enabled",
-            return_value=False,
-        ):
-            created = products.create_product(
-                ProductCreate(
-                    name="Knowledge lifecycle",
-                    description="A product for sync route coverage",
-                    price=39.99,
-                    stock=2,
-                    category="Regression",
-                ),
-                create_tasks,
-                self.session,
-                self.vendor,
-            )
-
-        self.assertEqual(
-            [task.func for task in create_tasks.tasks],
-            [products.sync_product_knowledge],
-        )
-
-        self.session.add(
-            ProductKnowledge(
-                product_id=created.id,
-                doc_type="product",
-                title=created.name,
-                content="Old knowledge",
-                in_stock=True,
-                embedding=[0.1] * 384,
-            )
-        )
-        self.session.commit()
-
-        update_tasks = BackgroundTasks()
-        products.update_product(
-            created.id,
-            ProductUpdate(stock=0),
-            update_tasks,
-            self.session,
-            self.vendor,
-        )
-        self.assertEqual(
-            [task.func for task in update_tasks.tasks],
-            [products.sync_product_knowledge],
-        )
-
-        delete_tasks = BackgroundTasks()
-        products.delete_product(
-            created.id,
-            self.session,
-            self.vendor,
-            delete_tasks,
-        )
-        self.assertEqual(
-            [task.func for task in delete_tasks.tasks],
-            [products.sync_product_knowledge],
-        )
-        self.assertEqual(self.session.query(ProductKnowledge).count(), 0)
 
     def test_customers_and_unapproved_vendors_cannot_manage_products(self):
         for user in (self.customer, self.pending_vendor):

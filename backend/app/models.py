@@ -9,18 +9,14 @@ from sqlalchemy import (
     CheckConstraint,
     Index,
     Integer,
-    SmallInteger,
     String,
     Text,
     Numeric,
     ForeignKey,
-    ForeignKeyConstraint,
-    PrimaryKeyConstraint,
     UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import relationship
-from pgvector.sqlalchemy import Vector
 
 from app.database import Base
 
@@ -68,74 +64,6 @@ class Product(Base):
         back_populates="product",
         cascade="all, delete-orphan",
     )
-
-
-class ProductEmbedding(Base):
-    __tablename__ = "product_embeddings"
-    __table_args__ = (
-        PrimaryKeyConstraint(
-            "product_id",
-            "model_id",
-            name="pk_product_embeddings",
-        ),
-        CheckConstraint(
-            "embedding_dimensions = 384",
-            name="ck_product_embeddings_dimensions",
-        ),
-    )
-
-    product_id = Column(
-        Integer,
-        ForeignKey(
-            "products.id",
-            name="fk_product_embeddings_product",
-            ondelete="CASCADE",
-        ),
-        nullable=False,
-    )
-    model_id = Column(String(255), nullable=False)
-    embedding_dimensions = Column(SmallInteger, nullable=False)
-    content_fingerprint = Column(String(64), nullable=False)
-    embedding = Column(Vector(384), nullable=False)
-    created_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-    )
-    updated_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-        onupdate=func.now(),
-    )
-
-
-class ProductKnowledge(Base):
-    __tablename__ = "product_knowledge"
-    __table_args__ = (
-        CheckConstraint(
-            "doc_type IN ('product', 'policy')",
-            name="ck_product_knowledge_doc_type",
-        ),
-    )
-
-    id = Column(Integer, primary_key=True, index=True)
-    product_id = Column(
-        Integer,
-        ForeignKey("products.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
-    doc_type = Column(String(16), nullable=False, index=True)
-    title = Column(String(255), nullable=False)
-    content = Column(Text, nullable=False)
-    in_stock = Column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default=text("true"),
-    )
-    embedding = Column(Vector(384), nullable=False)
 
 
 class ProductImageCleanup(Base):
@@ -1153,117 +1081,3 @@ class Notification(Base):
         server_default=func.now(),
     )
     read_at = Column(DateTime(timezone=True), nullable=True)
-
-
-class ChatSession(Base):
-    __tablename__ = "chat_sessions"
-    __table_args__ = (
-        UniqueConstraint(
-            "session_id",
-            "user_id",
-            name="uq_chat_sessions_session_user",
-        ),
-        Index("ix_chat_sessions_user_updated", "user_id", "updated_at"),
-    )
-
-    session_id = Column(String(36), primary_key=True)
-    user_id = Column(
-        Integer,
-        ForeignKey(
-            "users.id",
-            name="fk_chat_sessions_user",
-            ondelete="CASCADE",
-        ),
-        nullable=False,
-        index=True,
-    )
-    created_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-    )
-    updated_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-        onupdate=func.now(),
-    )
-
-    messages = relationship(
-        "ChatMessage",
-        back_populates="session",
-        cascade="all, delete-orphan",
-        order_by="ChatMessage.created_at",
-    )
-
-
-class ChatMessage(Base):
-    __tablename__ = "chat_messages"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["session_id", "user_id"],
-            ["chat_sessions.session_id", "chat_sessions.user_id"],
-            name="fk_chat_messages_session_owner",
-            ondelete="CASCADE",
-        ),
-        CheckConstraint(
-            "role IN ('user', 'assistant')",
-            name="ck_chat_messages_role",
-        ),
-        Index(
-            "ix_chat_messages_session_created",
-            "session_id",
-            "created_at",
-            "id",
-        ),
-        Index(
-            "ix_chat_messages_user_session_created",
-            "user_id",
-            "session_id",
-            "created_at",
-        ),
-    )
-
-    id = Column(Integer, primary_key=True)
-    user_id = Column(
-        Integer,
-        ForeignKey(
-            "users.id",
-            name="fk_chat_messages_user",
-            ondelete="CASCADE",
-        ),
-        nullable=False,
-        index=True,
-    )
-    session_id = Column(String(36), nullable=False, index=True)
-    role = Column(String(16), nullable=False)
-    content = Column(Text, nullable=False)
-    created_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-    )
-
-    session = relationship("ChatSession", back_populates="messages")
-
-
-class ChatRateLimit(Base):
-    __tablename__ = "chat_rate_limits"
-    __table_args__ = (
-        CheckConstraint(
-            "request_count >= 0",
-            name="ck_chat_rate_limits_request_count",
-        ),
-    )
-
-    user_id = Column(
-        Integer,
-        ForeignKey(
-            "users.id",
-            name="fk_chat_rate_limits_user",
-            ondelete="CASCADE",
-        ),
-        primary_key=True,
-    )
-    window_started_at = Column(DateTime(timezone=True), nullable=False)
-    request_count = Column(Integer, nullable=False)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -44,7 +44,6 @@ class ReconciliationSummary:
     expired: int = 0
     skipped: int = 0
     provider_errors: int = 0
-    released_product_ids: list[int] = field(default_factory=list)
 
 
 def _positive_int_setting(name: str, default: int) -> int:
@@ -147,7 +146,7 @@ def expire_unpaid_order(
     order_id: int,
     *,
     cutoff: datetime,
-) -> list[int] | None:
+) -> bool:
     order = (
         db.query(Order)
         .filter(Order.id == order_id)
@@ -162,9 +161,9 @@ def expire_unpaid_order(
         or not order.razorpay_order_id
         or _as_utc(order.updated_at) > _as_utc(cutoff)
     ):
-        return None
+        return False
 
-    restored_product_ids = restore_order_stock(db, order)
+    restore_order_stock(db, order)
     release_coupon_reservation(db, order.id)
     previous_status = order.status
     order.status = "cancelled"
@@ -184,7 +183,7 @@ def expire_unpaid_order(
         body=f"Order #{order.id} expired because payment was not completed.",
         order_id=order.id,
     )
-    return restored_product_ids
+    return True
 
 
 def _provider_amount_matches(
@@ -387,18 +386,16 @@ def reconcile_stale_razorpay_orders(
             summary.skipped += 1
             continue
 
-        restored_product_ids = expire_unpaid_order(
+        expired = expire_unpaid_order(
             db,
             order_id,
             cutoff=cutoff,
         )
-        if restored_product_ids is None:
+        if not expired:
             db.rollback()
             summary.skipped += 1
             continue
         db.commit()
         summary.expired += 1
-        summary.released_product_ids.extend(restored_product_ids)
 
-    summary.released_product_ids = sorted(set(summary.released_product_ids))
     return summary

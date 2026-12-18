@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -114,20 +114,13 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             self.session,
             self.customer,
         )
-        checkout_tasks = BackgroundTasks()
         order = order_routes.create_order(
             OrderCreate(
                 shipping_address="1 Regression Road, Test City",
             ),
             self.session,
             self.customer,
-            checkout_tasks,
         )
-        self.assertEqual(
-            [task.func for task in checkout_tasks.tasks],
-            [order_routes.sync_product_knowledge],
-        )
-        self.assertEqual(checkout_tasks.tasks[0].args, (self.product.id,))
         self.assertEqual(order.subtotal_amount, Decimal("51.00"))
         self.assertEqual(order.delivery_fee, Decimal("49.00"))
         self.assertEqual(order.total_amount, Decimal("100.00"))
@@ -154,18 +147,11 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
             )
         self.assertEqual(order_denied.exception.status_code, 404)
 
-        cancellation_tasks = BackgroundTasks()
         cancelled = order_routes.cancel_order(
             order.id,
             self.session,
             self.customer,
-            cancellation_tasks,
         )
-        self.assertEqual(
-            [task.func for task in cancellation_tasks.tasks],
-            [order_routes.sync_product_knowledge],
-        )
-        self.assertEqual(cancellation_tasks.tasks[0].args, (self.product.id,))
         self.assertEqual(cancelled.status, "cancelled")
         tracking = order_routes.get_order_tracking(
             order.id,
@@ -201,14 +187,13 @@ class CustomerShoppingRegressionTests(unittest.TestCase):
         app.dependency_overrides[get_current_user] = lambda: self.customer
         app.dependency_overrides[get_db] = lambda: self.session
 
-        with patch("app.routes.orders.sync_product_knowledge"):
-            with TestClient(app, follow_redirects=False) as client:
-                response = client.post(
-                    "/orders",
-                    json={
-                        "shipping_address": "1 Regression Road, Test City",
-                    },
-                )
+        with TestClient(app, follow_redirects=False) as client:
+            response = client.post(
+                "/orders",
+                json={
+                    "shipping_address": "1 Regression Road, Test City",
+                },
+            )
 
         self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(response.json()["user_id"], self.customer.id)

@@ -1,6 +1,5 @@
 from app.core.payment_reconciliation import reconcile_stale_razorpay_orders
 from app.database import SessionLocal
-from app.services.knowledge_sync import sync_product_knowledge
 
 
 def main() -> None:
@@ -9,9 +8,6 @@ def main() -> None:
         summary = reconcile_stale_razorpay_orders(db)
     finally:
         db.close()
-
-    for product_id in summary.released_product_ids:
-        sync_product_knowledge(product_id)
 
     print(
         "Razorpay reconciliation complete: "
