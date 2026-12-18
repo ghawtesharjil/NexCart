@@ -99,9 +99,3 @@ export const NOTIFICATION_ENDPOINTS = {
     `/notifications/${notificationId}/read`,
   markAllRead: "/notifications/read-all",
 } as const;
-
-export const CHAT_ENDPOINTS = {
-  send: "/api/chat",
-  history: (sessionId: string) =>
-    `/api/chat/history/${encodeURIComponent(sessionId)}`,
-} as const;

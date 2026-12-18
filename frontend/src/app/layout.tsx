@@ -10,7 +10,6 @@ import { OrderSessionProvider } from "@/components/orders/order-session-provider
 import { ProductPreferencesProvider } from "@/components/products/product-preferences-provider";
 import { WishlistProvider } from "@/components/products/wishlist-provider";
 import { NotificationProvider } from "@/components/notifications/notification-provider";
-import { ChatWidget } from "@/components/chat/ChatWidget";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -85,7 +84,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                       {children}
                     </div>
                     <SiteFooter />
-                    <ChatWidget />
                   </NotificationProvider>
                 </WishlistProvider>
               </ProductPreferencesProvider>

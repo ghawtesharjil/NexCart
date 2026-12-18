@@ -14,7 +14,7 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 | UAT-12 | Complete | Customer name editing; password reset and saved addresses deferred. |
 | UAT-13 | Complete | Customer-facing "Order status" wording and shipping-policy alignment. |
 | UAT-14 | Complete | Eager loading for the first catalog image to protect LCP. |
-| UAT-15 | Complete | Customer-facing and API branding, chatbot copy, and active project-status documentation aligned to Sarvify and current implementation. |
+| UAT-15 | Complete | Customer-facing and API branding and active project-status documentation aligned to Sarvify. |
 | UAT-16 | Complete | Added verification-only CI, aligned test/build requirements, and documented database, environment, and pre-release gates without selecting a deployment provider. |
 
 ## Customer
@@ -58,7 +58,7 @@ Legend: **Implemented** = working frontend flow backed by existing API; **Partia
 
 ## AI and personalization
 
-The authenticated shopping chat is implemented with two modes: a local llama.cpp assistant and a grounded product/policy assistant that retrieves from `product_knowledge` using FastEmbed. The ingestion script and routes exist; semantic product search is separately feature-flagged and disabled by default. These are not hosted external LLM integrations. Personalized recommendations, review summaries, outfit suggestions, visual search and price alerts remain unimplemented.
+Chat, model integrations, embeddings, vector search, and their supporting data stores have been removed. The destructive database cleanup is staged in `backend/migrations/2026_12_18_remove_chatbot_vector_features.sql` and must be applied explicitly. Personalized recommendations, review summaries, outfit suggestions, visual search and price alerts are not implemented.
 
 ## Architecture, dependencies and testing
 
@@ -66,7 +66,7 @@ The authenticated shopping chat is implemented with two modes: a local llama.cpp
 - Backend: FastAPI, Pydantic, SQLAlchemy and PostgreSQL; Razorpay payments; Cloudinary product image storage.
 - API truth, Phase 2 data limits and missing contracts: [frontend-api-contract-matrix.md](./frontend-api-contract-matrix.md).
 - Implementation order, dependencies, risks and testing approach: [frontend-implementation-roadmap.md](./frontend-implementation-roadmap.md).
-- Backend tests cover auth/CSRF, product image handling/cleanup, refunds, wishlists, Phase 6 services/routes, checkout, mocked Razorpay payments/webhooks, and chat. Frontend `npm test` runs Node tests and Vitest; `npm run lint` and `npx tsc --noEmit` cover lint and TypeScript. Browser automation is not configured as a repeatable suite.
+- Backend tests cover auth/CSRF, product image handling/cleanup, refunds, wishlists, Phase 6 services/routes, checkout, and mocked Razorpay payments/webhooks. Frontend `npm test` runs Node tests and Vitest; `npm run lint` and `npx tsc --noEmit` cover lint and TypeScript. Browser automation is not configured as a repeatable suite.
 
 ## Phase 3 catalog discovery
 

@@ -54,8 +54,6 @@ This document describes the FastAPI implementation currently registered by `back
 | Payments | POST | `/payments/orders/{order_id}` | Customer (own order) |
 | Payments | POST | `/payments/verify` | Customer (own order) |
 | Payments | POST | `/payments/webhooks/razorpay` | Razorpay signature |
-| Chat | POST | `/api/chat` | Active authenticated user |
-| Chat | GET | `/api/chat/history/{session_id}` | Session owner |
 | Admin | GET | `/admin/vendors` | Admin |
 | Admin | GET | `/admin/vendors/{vendor_id}` | Admin |
 | Admin | PATCH | `/admin/vendors/{vendor_id}/approve` | Admin |
@@ -540,18 +538,6 @@ No body. Also requires a profile. Returns updated `AdminVendorResponse`; missing
 
 **Admin scope gap:** No admin customer management, account deactivation, managed category/campaign management, transaction/reporting, product moderation, or general user listing endpoints are present in the registered routes.
 
-## Shopping chat
-
-The authenticated chat router is mounted at `/api/chat`. `POST /api/chat`
-accepts chat messages and returns either a grounded reply with `sources_used`,
-or an assistant response with a session ID and product context, depending on
-the request mode. The grounded mode retrieves product/policy documents from
-`product_knowledge` with FastEmbed; it does not call an external paid LLM.
-`GET /api/chat/history/{session_id}` returns messages only to the owning
-authenticated user. Requests are rate-limited; callers should honor
-`Retry-After` on `429`. Chat content is not a substitute for verified order or
-payment status.
-
 ## Database model overview
 
 The backend declares models in `backend/app/models.py`; `Base.metadata.create_all()` runs at application import/startup. This documentation does not request or imply schema changes.
@@ -568,7 +554,7 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 - **CORS:** The backend enables credentials only with comma-separated exact origins from `CORS_ALLOWED_ORIGINS`; wildcards and URL paths are rejected. The browser normally uses the same-origin `/api/*` frontend rewrite.
 - **Base URL:** Next.js reads `NEXT_PUBLIC_API_URL` on the server to rewrite same-origin `/api/*` requests to the backend. Local development uses `http://127.0.0.1:8000`; configure an environment-specific upstream API URL before deployment.
-- **Current frontend:** Customer authentication, catalog, cart, checkout, customer order/return history, Razorpay Checkout, shopping chat, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route matrix and feature-status document linked above.
+- **Current frontend:** Customer authentication, catalog, cart, checkout, customer order/return history, Razorpay Checkout, vendor onboarding/product management, and admin vendor/order/image-cleanup workflows are implemented to varying scope. See the route matrix and feature-status document linked above.
 - **Session handling:** The frontend sends same-origin cookies and the CSRF header automatically. Access JWTs are HttpOnly, SameSite=Lax, and Secure outside local development/when using HTTPS. There is no refresh-token rotation; expired sessions require signing in again.
 - **Security headers:** Next.js sets a nonce-based Content Security Policy and baseline frame, MIME, referrer, permissions, and production HSTS headers. The CSP allowlists same-origin API, Cloudinary media, Razorpay checkout/API endpoints, and Razorpay telemetry at `lumberjack.razorpay.com`.
 - **Errors:** Parse FastAPI JSON `detail`; validation errors use the framework's `422` detail-array format. Role/access failures use `403`.
@@ -580,4 +566,4 @@ The backend declares models in `backend/app/models.py`; `Base.metadata.create_al
 
 ## Integration readiness
 
-The frontend can integrate the implemented authentication, public product catalog and individual product lookup, product management, vendor profiles/approval, customer cart and order operations, shopping chat, admin vendor/order management, and Razorpay flow. Configure the backend origin and the deployed frontend's exact CORS origin for production. Payment state must be verified by the backend; signed webhooks and the reconciliation command supplement the customer verification flow.
+The frontend can integrate the implemented authentication, public product catalog and individual product lookup, product management, vendor profiles/approval, customer cart and order operations, admin vendor/order management, and Razorpay flow. Configure the backend origin and the deployed frontend's exact CORS origin for production. Payment state must be verified by the backend; signed webhooks and the reconciliation command supplement the customer verification flow.

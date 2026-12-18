@@ -14,11 +14,6 @@ export default function PrivacyPage() {
           return requests, and payment references and status.
         </p>
         <p>
-          If you use customer chat while signed in, your messages and the
-          assistant replies are saved in chat history associated with your
-          account.
-        </p>
-        <p>
           Payment transactions are processed by Razorpay. Sarvify records the
           order and payment references and verification status needed to
           confirm orders and manage refunds.
@@ -40,10 +35,10 @@ export default function PrivacyPage() {
       <PolicySection title="Retention and deletion requests">
         <p>
           Account and profile information is retained while the account
-          remains active; saved chat history is treated as account data. Order,
-          return, and payment or transaction records are retained as needed
-          for fulfilment, support, statutory accounting, tax, audit,
-          dispute-resolution, and fraud-prevention obligations.
+          remains active. Order, return, and payment or transaction records
+          are retained as needed for fulfilment, support, statutory
+          accounting, tax, audit, dispute-resolution, and fraud-prevention
+          obligations.
         </p>
         <p>
           You may request account closure or personal-data deletion by emailing

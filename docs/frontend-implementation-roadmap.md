@@ -9,13 +9,13 @@
 - `frontend/src/components/` contains auth/cart/order providers and domain UI, shared layout, product, checkout, vendor and admin components. `frontend/src/components/ui/` provides button, card, container, input, loading, empty and error patterns.
 - `frontend/src/lib/api/` centralizes typed HTTP requests and endpoint wrappers. `frontend/src/types/` mirrors the current auth, product, cart, order, vendor, payment and admin contracts.
 - `frontend/src/app/globals.css` defines Tailwind v4 theme tokens. `frontend/next.config.ts` allows Cloudinary-hosted product images.
-- `backend/app/main.py` registers auth, product, vendor, admin, cart, order, payment/refund, returns, wishlist, notification, review, coupon and chat routers. `backend/app/models.py` contains their persistence models and the product-knowledge index. Pydantic contracts live in `backend/app/schemas.py`.
-- SQLAlchemy `create_all` runs at application startup but deliberately excludes feature tables managed by manual migrations, including product embeddings/knowledge, image cleanup, wishlists, Phase 6 commerce, chat, and Razorpay webhook receipts. Verify each deployment database before enabling those features.
-- Backend tests cover product images/cleanup, auth/CSRF, refunds, wishlists, Phase 6 commerce, chat, checkout, and mocked Razorpay payment/webhook regression cases. Frontend `npm test` runs Node tests and Vitest; lint and TypeScript checks are separate.
+- `backend/app/main.py` registers auth, product, vendor, admin, cart, order, payment/refund, returns, wishlist, notification, review and coupon routers. `backend/app/models.py` contains their persistence models. Pydantic contracts live in `backend/app/schemas.py`.
+- SQLAlchemy `create_all` runs at application startup but deliberately excludes feature tables managed by manual migrations, including image cleanup, wishlists, Phase 6 commerce, and Razorpay webhook receipts. Verify each deployment database before enabling those features.
+- Backend tests cover product images/cleanup, auth/CSRF, refunds, wishlists, Phase 6 commerce, checkout, and mocked Razorpay payment/webhook regression cases. Frontend `npm test` runs Node tests and Vitest; lint and TypeScript checks are separate.
 
 ## Audit findings
 
-The codebase includes customer authentication, catalog/product details, cart, order and return flows, Razorpay checkout/verification/webhooks/reconciliation, shopping chat, vendor onboarding/product management, and admin operations. The feature-status and API-matrix documents are the current summaries; this roadmap's milestone entries preserve historical delivery notes.
+The codebase includes customer authentication, catalog/product details, cart, order and return flows, Razorpay checkout/verification/webhooks/reconciliation, vendor onboarding/product management, and admin operations. Chat, LLM, embedding, and vector-search code has been removed. The feature-status and API-matrix documents are the current summaries; this roadmap's milestone entries preserve historical delivery notes.
 
 The public catalog supports server-side search, filters, sorting and pagination. Product data has one optional image URL and no variants, brands or managed category entities. Existing order fulfillment updates are admin-only. Refund APIs exist; admin refund review is not integrated in the frontend.
 
@@ -32,7 +32,7 @@ The public catalog supports server-side search, filters, sorting and pagination.
 | 7. Full application regression testing | **Automated regression coverage is present; live provider and authenticated deployment workflows remain environment-specific.** | Backend tests mostly use isolated SQLite/mocks. They do not prove a target PostgreSQL schema or live Razorpay transaction. |
 | 8. Vendor operations | Vendor order processing, return handling, analytics and complete storefront profile. | `/orders/vendor/my` is read-only and has no customer/address details; vendor profile provides business identity/contact only. Requires vendor fulfillment/returns APIs and aggregation/reporting APIs. |
 | 9. Admin governance | Refund UI, user/account management, catalog moderation, categories/brands/campaigns, audit views and permissioned operations. | Vendor approval, orders/status changes and image-cleanup operations exist. Most requested admin-management APIs do not. Refund audit is persisted, but generic admin audit/user/catalog APIs are absent. |
-| 10. AI capabilities | **Local shopping assistant and grounded product/policy chat are implemented.** | llama.cpp serves assistant mode; FastEmbed retrieves from `product_knowledge`. Semantic product search remains feature-flagged and disabled by default. Visual search, review summaries, fashion/outfit suggestions and price alerts remain unimplemented. |
+| 10. AI capabilities | **Removed.** | Chatbot, LLM, embedding, and vector-search features and dependencies have been removed. |
 
 ## Risks and dependencies
 

@@ -25,13 +25,6 @@
 | `POST` | `/products/{product_id}/image` | Owning approved vendor | Implemented multipart upload; response includes product and nullable cleanup warning. |
 | `DELETE` | `/products/{product_id}/image` | Owning approved vendor | Implemented; response includes product and nullable cleanup warning. |
 
-## Shopping chat
-
-| Method | Path | Access | Frontend status / contract notes |
-|---|---|---|---|
-| `POST` | `/api/chat` | Active authenticated user | Implemented. Accepts chat messages; grounded mode uses FastEmbed and `product_knowledge`, while assistant mode returns a session ID and product context. Rate limited; honor `Retry-After` on `429`. |
-| `GET` | `/api/chat/history/{session_id}` | Session owner | Implemented. Returns the authenticated caller's stored chat history; another user's session is forbidden. |
-
 ## Vendor profile and admin image-cleanup operations
 
 | Method | Path | Access | Frontend status / contract notes |

@@ -1,6 +1,6 @@
 # Sarvify frontend
 
-The Sarvify frontend is a Next.js App Router application using TypeScript and Tailwind CSS v4. It has a shared responsive app shell and integrations for cookie-based customer authentication, catalog search/details, cart, checkout, Razorpay verification, customer orders/returns, vendor onboarding/product management, admin operations, and authenticated shopping chat. It does not seed or display fake products.
+The Sarvify frontend is a Next.js App Router application using TypeScript and Tailwind CSS v4. It has a shared responsive app shell and integrations for cookie-based customer authentication, catalog search/details, cart, checkout, Razorpay verification, customer orders/returns, vendor onboarding/product management, and admin operations. It does not seed or display fake products.
 
 ## Local setup
 
@@ -88,10 +88,6 @@ const profile = await apiClient.get<UserResponse>("/auth/me");
 ## Customer authentication
 
 The frontend calls the API through the same-origin `/api/*` rewrite, configured with `NEXT_PUBLIC_API_URL` on the Next.js server. Login sets a 30-minute HttpOnly, SameSite=Lax access cookie; JavaScript never receives the JWT. `GET /auth/me` rehydrates the user and role from that cookie. The client obtains a signed double-submit CSRF cookie from `GET /auth/csrf` and sends it in `X-CSRF-Token` on every state-changing request. `POST /auth/logout` clears both cookies. There is no refresh-token rotation; an expired session requires signing in again. Cookies use `Secure` outside local development and on HTTPS.
-
-## Local AI support chat
-
-The authenticated chat widget is mounted in the shared application layout and calls the FastAPI `/api/chat` endpoint using the same-origin cookie session. It provides a local llama.cpp assistant mode and a grounded product/policy mode that retrieves from `product_knowledge` with FastEmbed. The browser never calls a model directly. Chat can include authenticated order/cart context; it cannot execute SQL or perform state-changing actions. The app does not fall back to a hosted model. Apply the required chat-table migration and configure the local model before enabling the assistant mode in a deployment.
 
 ## Current gaps and integration limits
 
